@@ -174,6 +174,17 @@ export function useIsSuper(): boolean {
 }
 /** "자세히" — 기술 정보(원문 JSON·주소·명령 번호·지문 숫자). 접혀 있고 최고관리자에게만 보인다(문제점 43번 A안).
  *  단말측과 문제를 맞춰 볼 근거로 남긴다. 운영자용 문장은 바깥에 쓴다. */
+/** 최고관리자에게만 보이는 내용(개발·단말측 확인용 값). */
+export function SuperOnly({ children }: { children: ReactNode }) {
+  return useIsSuper() ? <>{children}</> : null;
+}
+
+/** 접지 않고 바로 보이는 보조 한 줄(문제점 65번 — 짧은 내용은 "자세히" 없이). 최고관리자에게만 보인다. */
+export function Plain({ children }: { children: ReactNode }) {
+  if (!useIsSuper()) return null;
+  return <span className="plain">{children}</span>;
+}
+
 export function Detail({ children, summary = "자세히", className }: { children: ReactNode; summary?: string; className?: string }) {
   if (!useIsSuper()) return null;
   return <details className={`more ${className ?? ""}`}><summary>{summary}</summary>{children}</details>;

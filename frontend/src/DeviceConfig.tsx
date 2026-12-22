@@ -7,7 +7,7 @@ import {
   SettingsSchema, SettingsSent, SettingsSync, SettingsTbl, SettingsTblIn, errorText,
 } from "./api";
 import { eventSummary, localTime, relTime, str } from "./format";
-import { Card, Detail, Met, OnlineMark, StateBadge, SyncBadge, nf, stateLabel, syncLabel } from "./ui";
+import { Card, Detail, Plain, Met, OnlineMark, StateBadge, SyncBadge, nf, stateLabel, syncLabel } from "./ui";
 import {
   RuleError, TBL_SRC, allItems, checkRules, effPwm, fmtVal, hoursText, parseText, rangeError, regionError,
   signed, sliderStep, stageKeys, toText, utf8Bytes,
@@ -658,13 +658,13 @@ function SettingsPanel({ uuid, schema, onSelect }: { uuid: string; schema: Setti
         <div className="grid5">
           <Met l="마지막 전체 읽기" v={st.read_at ? localTime(st.read_at) : "읽지 않음"} h={st.read_at ? relTime(st.read_at) : "서버는 아직 이 단말 값을 모릅니다"} cls={st.read_at ? "" : "o"} />
           <Met l="설정 비교 (서버 / 단말)" v={st.sh_db && st.sh_device ? (st.sh_db === st.sh_device ? "단말과 같음" : "단말과 다름") : "-"}
-            h={<Detail><span className="mono">설정 지문 서버 {str(st.sh_db)} / 단말 {str(st.sh_device)}</span></Detail>} cls={st.sh_db && st.sh_device && st.sh_db !== st.sh_device ? "a" : ""} />
+            h={<Plain><span className="mono">설정 지문 서버 {str(st.sh_db)} / 단말 {str(st.sh_device)}</span></Plain>} cls={st.sh_db && st.sh_device && st.sh_db !== st.sh_device ? "a" : ""} />
           <Met l="현장 저장" v={ssDiff ? "현장에서 저장함" : st.ss_known !== null && st.ss_telemetry !== null ? "단말과 같음" : "-"}
-            h={<>{ssDiff ? "단말 보고의 저장 번호가 서버 기준과 다름" : "현장에서 저장하면 여기에 표시됩니다"}<Detail>저장 번호 기준 {str(st.ss_known)} / 보고 {str(st.ss_telemetry)}</Detail></>} cls={ssDiff ? "w" : ""} />
+            h={<>{ssDiff ? "단말 보고의 저장 번호가 서버 기준과 다름" : "현장에서 저장하면 여기에 표시됩니다"}<Plain>저장 번호 기준 {str(st.ss_known)} / 보고 {str(st.ss_telemetry)}</Plain></>} cls={ssDiff ? "w" : ""} />
           <Met l="대기 중 요청" v={pending ? `${kindName(pending.kind)} — 응답 대기` : "없음"}
-            h={pending ? <>{`시도 ${pending.attempts}/3 · 보냄 ${localTime(pending.sent_at)}`}<Detail>명령 번호 {pending.seq}</Detail></> : "30초 안에 응답이 없으면 다시 보냅니다(최대 3회)"} cls={pending ? "w" : ""} />
+            h={pending ? <>{`시도 ${pending.attempts}/3 · 보냄 ${localTime(pending.sent_at)}`}<Plain>명령 번호 {pending.seq}</Plain></> : "30초 안에 응답이 없으면 다시 보냅니다(최대 3회)"} cls={pending ? "w" : ""} />
           <Met l="마지막 결과" v={resultLabel(st.last_result)}
-            h={<>{localTime(st.last_result_at)}{st.last_result && st.last_result !== "OK" && <Detail>결과 값 {st.last_result}</Detail>}</>}
+            h={<>{localTime(st.last_result_at)}{st.last_result && st.last_result !== "OK" && <Plain>결과 값 {st.last_result}</Plain>}</>}
             cls={st.last_result && st.last_result !== "OK" ? "a" : st.last_result === "OK" ? "k" : ""} />
         </div>
 
@@ -694,14 +694,14 @@ function SettingsPanel({ uuid, schema, onSelect }: { uuid: string; schema: Setti
           <div className="confirm">
             <b>현장에서 저장함</b> — 단말이 보고한 저장 번호가 서버 기준과 다릅니다.
             현장에서 PC 도구·단말 화면·다이얼로 저장한 것입니다. 값이 바뀌었는지는 <b>다시 읽어야</b> 압니다(자동으로 읽지 않습니다).
-            <Detail>저장 번호 보고 {str(st.ss_telemetry)} / 서버 기준 {str(st.ss_known)}</Detail>
+            <Plain>저장 번호 보고 {str(st.ss_telemetry)} / 서버 기준 {str(st.ss_known)}</Plain>
             <div className="row"><button type="button" className="btn pri" disabled={!canRead || !!pending || busy} onClick={doRead}>다시 읽기</button></div>
           </div>
         )}
         {sync === "device_changed" && (
           <div className="confirm">
             <b>단말과 다름</b> — 읽어 보니 단말 값이 서버 값과 다릅니다. 서버는 자동으로 덮어쓰지 않습니다. 어느 쪽을 기준으로 할지 고릅니다.
-            <Detail><span className="mono">설정 지문 단말 {str(st.sh_device)} / 서버 {str(st.sh_db)}</span></Detail>
+            <Plain><span className="mono">설정 지문 단말 {str(st.sh_device)} / 서버 {str(st.sh_db)}</span></Plain>
             <div style={{ overflowX: "auto", marginTop: 8 }}>
               <table className="mini">
                 <thead><tr><th>항목</th><th className="n">서버</th><th className="n">단말</th></tr></thead>
@@ -769,9 +769,9 @@ function SettingsPanel({ uuid, schema, onSelect }: { uuid: string; schema: Setti
           <div className="grid4">
             <Met l="지역" v={t.region || "-"} h={`${utf8Bytes(t.region)}/${regionMax}B`} />
             <Met l="표 계산 좌표" v={`${(t.lat_e6 / 1e6).toFixed(6)}, ${(t.lon_e6 / 1e6).toFixed(6)}`} h="단말 설치 좌표와 다를 수 있습니다" />
-            <Met l="보정 (점등 / 소등)" v={`${signed(t.on)} / ${signed(t.off)}분`} h={<>만든 쪽: {TBL_SRC[t.src] ?? "알 수 없음"}<Detail>src {t.src} · 저장 번호 {t.ss}</Detail></>} />
+            <Met l="보정 (점등 / 소등)" v={`${signed(t.on)} / ${signed(t.off)}분`} h={`만든 쪽: ${TBL_SRC[t.src] ?? "알 수 없음"} · 단말 설정 저장 ${t.ss}번째`} />
             <Met l="표 확인 (단말 / 서버 계산)" v={t.matches === null ? "비교 불가" : t.matches ? "✓ 조건대로 만든 표" : "✗ 현장에서 손댄 표"}
-              h={<Detail><span className="mono">표 CRC 단말 {t.crc} / 서버 계산 {str(t.crc_expected)}</span></Detail>} cls={t.matches === false ? "a" : t.matches ? "k" : ""} />
+              h={<Plain><span className="mono">표 CRC 단말 {t.crc} / 서버 계산 {str(t.crc_expected)}</span></Plain>} cls={t.matches === false ? "a" : t.matches ? "k" : ""} />
           </div>
         ) : <div className="muted">아직 단말에서 읽지 않아 1년 스케줄 조건을 모릅니다.</div>}
 
@@ -818,7 +818,7 @@ function SettingsPanel({ uuid, schema, onSelect }: { uuid: string; schema: Setti
             <div className="cap">
               미리보기 결과
               {t && (prev.crc === t.crc ? <b className="c-ok"> — 지금 단말 표와 같습니다</b> : <b className="c-warn"> — 지금 단말 표와 다릅니다. 보내면 표가 바뀝니다</b>)}
-              <Detail><span className="mono">표 CRC 미리보기 {prev.crc}{t ? ` / 단말 ${t.crc}` : ""} · 좌표 {prev.lat_e6}, {prev.lon_e6}</span></Detail>
+              <Plain><span className="mono">표 CRC 미리보기 {prev.crc}{t ? ` / 단말 ${t.crc}` : ""} · 좌표 {prev.lat_e6}, {prev.lon_e6}</span></Plain>
             </div>
             <div style={{ maxHeight: 360, overflow: "auto" }}>
               <table className="mini">
@@ -845,8 +845,6 @@ function SettingsPanel({ uuid, schema, onSelect }: { uuid: string; schema: Setti
               })}
             </div>
             <div className="cap">DIP4 = 다단계 밝기 사용.</div>
-            <Detail><span className="mono">dip = {dip} (DIP1 = bit0 … DIP8 = bit7, ON = 1)</span></Detail>
-            <Met l="배터리 계통" v={bat ? `${bat}V` : "아직 모름"} h={bat ? `${bat}V 차단/복귀 전압이 쓰입니다` : "충전 제어기(MPPT)에서 아직 못 받음"} />
           </>
         ) : <div className="muted">읽지 않음</div>}
       </Card>

@@ -5,9 +5,10 @@ import {
 } from "./api";
 import { SeverityBadge, alarmRaw, alarmValue, durText as almDur } from "./Alarms";
 import { dayEnergy, div100, erLabel, eventSummary, eventText, hex, localTime, mdLabel, pct, relTime, str } from "./format";
-import { Battery, DEFAULT_PAGE_SIZE, Detail, Lamp, Met, OnlineMark, PageSize, Pager, SiteHint, StateBadge, SyncBadge, nf, pageCount, stateLabel } from "./ui";
+import { Battery, DEFAULT_PAGE_SIZE, Detail, Plain, SuperOnly, Lamp, Met, OnlineMark, PageSize, Pager, SiteHint, StateBadge, SyncBadge, nf, pageCount, stateLabel } from "./ui";
 import { CommandForm, CommandHistory, CommandResult, durText, useLedBasis } from "./Command";
 import { RemoteBadge } from "./DeviceList";
+import { TBL_SRC } from "./settingsLogic";
 import { RegionTree, isLeaf, pathOf, useRegions } from "./Tree";
 
 const REFRESH_MS = 10_000;
@@ -424,7 +425,7 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
             <Met l="오류" v={erLabel(lt?.er)} cls={lt?.er ? "a" : ""} />
             <Met l="통신" v={<OnlineMark on={dev.is_online} />} h={`보고 빠짐 ${dev.lost_count}회 · 재부팅 ${dev.reboot_count}회`} cls={dev.is_online ? "" : "o"} />
             <Met l="설정 반영" v={dev.config_pending ? "반영 대기" : dev.cv_server === 0 ? "아직 보낸 적 없음" : "단말과 같음"}
-              h={<Detail>설정 번호 서버 {dev.cv_server} / 단말 {str(dev.cv_device)}</Detail>} cls={dev.config_pending ? "w" : ""} />
+              h={<Plain>설정 번호 서버 {dev.cv_server} / 단말 {str(dev.cv_device)}</Plain>} cls={dev.config_pending ? "w" : ""} />
           </div>
         </div>
 
@@ -538,7 +539,7 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
             <div className="recv">
               <div>보낸 시각: <b>{cfgRes?.published ? localTime(dev.config_sent_at) : `(아직 안 보냄 — ${dev.state === "ACTIVE" ? "단말 통신 서버 연결 안 됨" : "승인 후 첫 보고 때 보냄"})`}</b></div>
               <div>단말이 받음: <b className={recv.done ? "c-ok" : "c-warn"}>{recv.text}</b>{watchExpired && " (10분이 지나 자동 확인을 멈췄습니다)"}</div>
-              {configAck && <Detail>{eventSummary("CONFIG_ACK", configAck.payload)}</Detail>}
+              {configAck && <Plain>{eventSummary("CONFIG_ACK", configAck.payload)}</Plain>}
             </div>
           )}
         </div>
@@ -571,7 +572,7 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
           <div className="grid2">
             <Met l="운전 모드" v={mdLabel(lt?.md)} h={lt ? "보고 기준" : "보고 없음"} />
             <Met l="원격 조작" v={dev.remote_active ? `원격 ${Math.max(1, Math.ceil((dev.remote_remaining_sec ?? 0) / 60))}분 남음` : "없음"}
-              h={dev.override_act ? <>{`${dev.override_act}${dev.override_level ? ` · ${dev.override_level}` : ""} · ~${localTime(dev.override_until)}`}<Detail>명령 번호 {str(dev.override_seq)}</Detail></> : "단말이 받은 명령 없음"}
+              h={dev.override_act ? <>{`${dev.override_act}${dev.override_level ? ` · ${dev.override_level}` : ""} · ~${localTime(dev.override_until)}`}<Plain>명령 번호 {str(dev.override_seq)}</Plain></> : "단말이 받은 명령 없음"}
               cls={dev.remote_active ? "w" : ""} />
           </div>
           {dev.remote_active && <div style={{ marginTop: 8 }}><RemoteBadge d={dev} onReleased={(m) => (setCmdNote(m), load())} /></div>}
@@ -603,7 +604,7 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
           <div className="grid2">
             <Met l="모델" v={str(dev.device_model)} />
             <Met l="펌웨어" v={str(dev.fw)} />
-            <Met l="모뎀" v={str(dev.modem_model)} h={<Detail>저장 번호 {str(dev.ss_device)}</Detail>} />
+            <Met l="모뎀" v={str(dev.modem_model)} h={<Plain>저장 번호 {str(dev.ss_device)}</Plain>} />
             <Met l="IMEI" v={str(dev.imei)} />
             <Met l="ICCID" v={str(dev.iccid)} />
             <Met l="MSISDN" v={str(dev.msisdn)} />
@@ -612,9 +613,9 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
             <Met l="연결 상태 바뀐 시각" v={localTime(dev.online_changed_at)} h={`끊긴 시각 ${localTime(dev.offline_at)}`} />
             <Met l="마지막 처음 접속" v={localTime(dev.last_register_at)} />
             <Met l="마지막 보고" v={localTime(dev.last_telemetry_at)} h={relTime(dev.last_telemetry_at)} />
-            <Met l="마지막 수신" v={localTime(dev.last_seen_at)} h={<Detail>보고 순번 {str(dev.last_sq)}</Detail>} />
+            <Met l="마지막 수신" v={localTime(dev.last_seen_at)} h={<Plain>보고 순번 {str(dev.last_sq)}</Plain>} />
             <Met l="등록 / 수정" v={localTime(dev.created_at)} h={localTime(dev.updated_at)} />
-            {lt && <Detail className="w2"><Met l="마지막 보고 원본 값 (cs / pw)" v={`${hex(lt.cs)} / ${lt.pw ? lt.pw.join(", ") : "-"}`} h={`sq ${str(lt.sq)} · cv ${str(lt.cv)} · ss ${str(lt.ss)} · ts ${str(lt.ts ?? lt.ts_device)} · fw ${str(lt.fw)}`} /></Detail>}
+            {lt && <SuperOnly><Met l="마지막 보고 원본 값 (cs / pw)" v={`${hex(lt.cs)} / ${lt.pw ? lt.pw.join(", ") : "-"}`} h={`sq ${str(lt.sq)} · cv ${str(lt.cv)} · ss ${str(lt.ss)} · ts ${str(lt.ts ?? lt.ts_device)} · fw ${str(lt.fw)}`} /></SuperOnly>}
           </div>
         </details>
 
@@ -651,17 +652,26 @@ function usePaged<T>(load: (page: number, size: number) => Promise<Paged<T>>, ke
 }
 
 /** 목록 머리(건수 + 개수 고르기)와 꼬리(쪽 넘기기) — 단말 상세의 모든 목록이 같은 모양. */
-function ListFrame<T>({ title, sub, pg, children }: {
+function ListFrame<T>({ title, sub, pg, children, folded }: {
   title: string; sub?: string; pg: ReturnType<typeof usePaged<T>>; children: ReactNode;
+  /** 접어 두는 목록("단말기 정보"처럼 제목을 눌러 펼친다, 문제점 65번 6항) — 최근 보고·이벤트. */
+  folded?: boolean;
 }) {
   const total = pg.res?.total ?? 0;
-  return (
-    <div className="sec">
-      <h4>{title} <span>{pg.res ? `${nf(total)}건` : "불러오는 중…"}{sub ? ` · ${sub}` : ""}</span></h4>
+  const count = `${pg.res ? `${nf(total)}건` : "불러오는 중…"}${sub ? ` · ${sub}` : ""}`;
+  const body = (
+    <>
       <div className="bar2"><span className="sp" /><PageSize size={pg.size} onChange={(n) => (pg.setSize(n), pg.setPage(1))} /></div>
       {pg.err && <div className="err">{pg.err}</div>}
       <div style={{ overflowX: "auto" }}>{children}</div>
       <Pager page={pg.page} pages={pageCount(total, pg.size)} total={total} size={pg.size} onPage={pg.setPage} />
+    </>
+  );
+  if (folded) return <details className="sec info"><summary>{title} <small className="muted">{count}</small></summary>{body}</details>;
+  return (
+    <div className="sec">
+      <h4>{title} <span>{count}</span></h4>
+      {body}
     </div>
   );
 }
@@ -696,7 +706,7 @@ function DeviceTelemetry({ uuid }: { uuid: string }) {
   const pg = usePaged<Telemetry>((page, size) => api.telemetryPage(uuid, page, size), uuid);
   const rows = pg.res?.items ?? [];
   return (
-    <ListFrame title="최근 보고" pg={pg}>
+    <ListFrame title="최근 보고" pg={pg} folded>
       <table className="mini">
         <thead>
           <tr><th>받은 시각</th><th className="n">순번</th><th className="n">설정 번호</th><th className="n">배터리 V</th><th className="n">배터리 A</th><th className="n">충전량</th><th className="n">패널 W</th><th className="n">부하 A</th><th className="n">조명</th><th>오류</th></tr>
@@ -721,7 +731,7 @@ function DeviceEvents({ uuid }: { uuid: string }) {
   const pg = usePaged<DeviceEvent>((page, size) => api.eventPage(uuid, page, size), uuid);
   const rows = pg.res?.items ?? [];
   return (
-    <ListFrame title="이벤트" pg={pg}>
+    <ListFrame title="이벤트" pg={pg} folded>
       <table className="mini ev">
         <thead><tr><th>시각</th><th>종류</th><th>내용</th></tr></thead>
         <tbody>
@@ -770,13 +780,13 @@ function DeviceScheduleSec({ uuid, online }: { uuid: string; online: boolean }) 
           h={s.applied_at ? localTime(s.applied_at) : ""} cls={s.profile_id && !s.applied_ok ? "w" : s.applied_ok ? "k" : ""} />
         <Met l="단말 표" v={!s.device_crc ? "모름" : !s.profile_crc ? "-" : s.device_crc === s.profile_crc ? "양식과 같음" : "양식과 다름"}
           h={s.device_region
-            ? <>{s.device_region}<Detail><span className="mono">표 CRC 단말 {s.device_crc ?? "-"} / 양식 {s.profile_crc ?? "-"} · src {s.device_src}</span></Detail></>
+            ? <>{s.device_region}{s.device_src !== null && s.device_src !== undefined ? ` · 만든 쪽: ${TBL_SRC[s.device_src] ?? "알 수 없음"}` : ""}<Plain><span className="mono">표 CRC 단말 {s.device_crc ?? "-"} / 양식 {s.profile_crc ?? "-"}</span></Plain></>
             : "단말에서 읽으면 보입니다"}
           cls={s.device_crc && s.profile_crc && s.device_crc !== s.profile_crc ? "a" : ""} />
         <Met l="오늘 점등 ~ 소등" v={s.today_on ? `${s.today_on} ~ ${s.today_off}` : "-"} h="지정 양식 조건으로 서버 계산" />
       </div>
       {s.dip4 === false && <div className="cap c-warn">현장 스위치 4번이 꺼져 있어 다단계 없이 시작 밝기로만 운전합니다.</div>}
-      {s.deploy_status && <div className="cap">진행 중인 보내기: {s.deploy_status}<Detail>작업 번호 {s.deploy_job_id}</Detail></div>}
+      {s.deploy_status && <div className="cap">진행 중인 보내기: {s.deploy_status}<Plain>작업 번호 {s.deploy_job_id}</Plain></div>}
       <div className="bar2" style={{ marginTop: 8 }}>
         <button type="button" className="btn" disabled={!online} title={online ? "단말의 운전 설정과 1년 스케줄 조건을 읽어 옵니다" : "오프라인 — 단말이 다시 접속하면 읽을 수 있습니다"} onClick={() => act(async () => { await api.readSettings(uuid); return "단말에서 읽기를 요청했습니다"; })}>단말에서 읽기</button>
         <button type="button" className="btn pri" disabled={!s.profile_id || s.state !== "ACTIVE" || !online}

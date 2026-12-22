@@ -24,7 +24,18 @@ function uptime(sec: number): string {
 const TABLE_LABEL: Record<string, string> = {
   telemetry: "단말 상태 원문", telemetry_daily: "하루 요약", device_event: "단말 이벤트", alarm: "알람",
   command: "원격 명령", command_target: "명령 대상", device: "단말", device_settings_history: "설정 이력",
-  deploy_item: "보낸 기록(단말별)", login_log: "로그인 기록", region: "지역 트리"
+  deploy_item: "보낸 기록(단말별)", login_log: "로그인 기록", region: "지역 트리",
+  ota_package: "펌웨어 파일", ota_item: "펌웨어 갱신 기록", device_settings: "단말 설정 값", device_schedule: "적용된 스케줄",
+};
+/** 항목이 무엇인지 한 줄(문제점 70번). */
+const TABLE_HELP: Record<string, string> = {
+  telemetry: "단말이 주기적으로 보내는 상태 보고(전압·전류·점등 등) 원문", telemetry_daily: "단말·날짜별 발전·사용·점등 시간 요약(그래프용)",
+  device_event: "접속·끊김·재부팅·상태 변경·명령 응답 등 단말에서 일어난 일", alarm: "열린 알람과 해제된 알람 이력",
+  command: "서버가 보낸 원격 명령(점등·소등·밝기)", command_target: "원격 명령의 단말별 응답",
+  device: "단말 기본 정보(시설명·지역·마지막 상태)", device_settings_history: "단말 설정을 누가 언제 바꿨는지",
+  deploy_item: "그룹 스케줄을 보낸 단말별 결과", login_log: "관리 화면 로그인 기록", region: "시·도 / 시·군·구 / 법정동",
+  ota_package: "올려 둔 펌웨어 파일(OTA 관리)", ota_item: "펌웨어 갱신 단말별 결과", device_settings: "단말에서 읽은 운전 설정 값",
+  device_schedule: "단말에 적용된 스케줄 기록",
 };
 
 export default function System({ role }: { role: string | null }) {
@@ -77,10 +88,11 @@ export default function System({ role }: { role: string | null }) {
           <Met l="마지막 보관 정리" v={d?.last_purge_at ? relTime(d.last_purge_at) : "-"} h={d ? `단말 상태 원문 ${d.telemetry_months}개월 보관 · 매일 01:00` : ""} />
         </div>
         {d && d.tables.length > 0 && (
-          <div className="tw" style={{ marginTop: 8 }}>
-            <table className="mini">
-              <thead><tr><th>큰 표</th><th className="n">크기</th></tr></thead>
-              <tbody>{d.tables.map((t) => <tr key={t.name}><td>{TABLE_LABEL[t.name] ?? t.name}</td><td className="n">{bytes(t.bytes)}</td></tr>)}</tbody>
+          <div style={{ marginTop: 8, overflowX: "auto" }}>
+            {/* 문제점 70번: "큰 표" → "항목", 무엇인지 한 줄 설명, 카드 안쪽 여백에 맞춰 정렬 */}
+            <table className="mini dbt">
+              <thead><tr><th>항목 (용량 큰 순서)</th><th>내용</th><th className="n">크기</th></tr></thead>
+              <tbody>{d.tables.map((t) => <tr key={t.name}><td>{TABLE_LABEL[t.name] ?? t.name}</td><td className="muted">{TABLE_HELP[t.name] ?? ""}</td><td className="n">{bytes(t.bytes)}</td></tr>)}</tbody>
             </table>
           </div>
         )}

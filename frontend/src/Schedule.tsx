@@ -145,10 +145,10 @@ function ProfileEditor({ schema, profile, defaults, onSaved, onDeleted }: {
 
   return (
     <Card className="full" title={profile ? `양식 · ${profile.name}` : "새 스케줄 양식"}
-      meta={profile ? `판 ${profile.version}` : "조건 + 운전 15개"}>
+      meta={profile ? "" : "조건 + 운전 15개"}>
       <div className="form2">
         <label>이름<input value={f.name} maxLength={60} placeholder="예: 경기 남부 기본" onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-        <label>지역 <small>전국 시·군에서 고르면 대표 좌표가 채워진다</small>
+        <label><span>지역 : <small>전국 시·군에서 고르면 대표 좌표가 채워진다</small></span>
           <CitySelect value={f.region} onPick={(c) => (setF({ ...f, region: c.label, lat: String(c.lat), lon: String(c.lon), address: "" }), setPrev(null))} />
         </label>
       </div>
@@ -273,7 +273,6 @@ export default function Schedule({ tick, onSelect }: { tick: number; onSelect: (
   const [msg, setMsg] = useState<string | null>(null);
   const [local, setLocal] = useState(0);
   const [filter, setFilter] = useState("");
-  const [exUuid, setExUuid] = useState("");
   const { tree } = useRegions(tick + local);
 
   useEffect(() => {
@@ -371,9 +370,9 @@ export default function Schedule({ tick, onSelect }: { tick: number; onSelect: (
         <Card title="스케줄 양식" meta={<button type="button" className="btn sm" onClick={() => setSel("new")}>새 양식</button>}>
           <div className="tree tall" role="listbox" aria-label="스케줄 양식">
             {(profiles ?? []).map((p) => (
-              <div key={p.id} className={`tn ${sel === p.id ? "on" : ""}`} role="option" aria-selected={sel === p.id} tabIndex={0}
+              <div key={p.id} className={`tn flat ${sel === p.id ? "on" : ""}`} role="option" aria-selected={sel === p.id} tabIndex={0}
                 onClick={() => setSel(p.id)} onKeyDown={(e) => e.key === "Enter" && setSel(p.id)}>
-                <span className="tnm">{p.name}<small>판 {p.version} · {p.region}</small></span>
+                <span className="tnm" title={`${p.name} · ${p.region}`}>{p.name}<small>{p.region}</small></span>
                 <span className={`tct ${p.targets && p.applied === p.targets ? "c-ok" : p.targets ? "c-warn" : ""}`}>{nf(p.applied)}/{nf(p.targets)}</span>
               </div>
             ))}
@@ -398,46 +397,38 @@ export default function Schedule({ tick, onSelect }: { tick: number; onSelect: (
             onSaved={(p) => (setSel(p.id), refresh())} onDeleted={() => (setSel(null), refresh())} />
         )}
 
-        <Card className="full" title={nodeObj ? `지정 · ${nodeObj.r.name}` : "지정"} meta={nodeObj ? "선택한 지역" : "왼쪽 트리에서 지역을 고른다"}>
-          {nodeObj ? (
-            <>
-              <div className="grid2">
-                <Met l="이 지역에 직접" v={nodeOwn ? nodeOwn.profile_name : "없음"} h={nodeOwn ? `${localTime(nodeOwn.assigned_at)} · ${nodeOwn.assigned_by ?? ""}` : ""} />
-                <Met l="적용되는 양식(상속 포함)" v={nodeInh ? nodeInh.profile_name : "없음"} h={nodeInh && nodeInh !== nodeOwn ? `위 지역에서 물려받음 — ${nodeInh.label}` : ""} />
-              </div>
-              <div className="bar2" style={{ marginTop: 8 }}>
-                <button type="button" className="btn pri" disabled={!profile} onClick={() => run(async () => {
-                  await api.setScheduleAssign({ node_id: node!, profile_id: profile!.id });
-                  return `${nodeObj.r.name} ← ${profile!.name} 지정(보내기는 따로)`;
-                })}>{profile ? `이 지역에 "${profile.name}" 지정` : "왼쪽에서 양식을 고른다"}</button>
-                {nodeOwn && <button type="button" className="btn" onClick={() => run(async () => {
-                  await api.setScheduleAssign({ node_id: node!, profile_id: null });
-                  return "지정 해제";
-                })}>직접 지정 해제</button>}
-                <span className="sp" />
-                {profile && <button type="button" className="btn" onClick={() => deploy("node", String(node), nodeObj.r.name)}>이 지역 아래 단말에 "{profile.name}" 보내기</button>}
-              </div>
-            </>
-          ) : <div className="cap">지역을 고르면 그 아래 단말의 지정·적용 상태가 보인다. 트리의 ◆ = 직접 지정된 양식.</div>}
-          <h4 style={{ marginTop: 12 }}>단말 예외 <span>단말 하나만 다른 양식(지역 지정보다 우선)</span></h4>
-          <div className="bar2">
-            <input value={exUuid} placeholder="UUID 24자리" style={{ width: 240 }} onChange={(e) => setExUuid(e.target.value)} />
-            <button type="button" className="btn" disabled={!profile || exUuid.trim().length !== 24} onClick={() => run(async () => {
-              await api.setScheduleAssign({ uuid: exUuid.trim().toUpperCase(), profile_id: profile!.id });
-              setExUuid("");
-              return "단말 예외 지정";
-            })}>{profile ? `"${profile.name}" 예외 지정` : "양식을 고른다"}</button>
-          </div>
-          {devAssigns.length > 0 && (
-            <table className="mini" style={{ marginTop: 8 }}>
+        {/* 문제점 69번: "지정" 상자는 왼쪽에서 지역을 골랐을 때만 보인다. 단말 하나만 다른 양식을 거는 입력(단말 예외)은 뺐다. */}
+        {nodeObj && (
+          <Card className="full" title={`지역 지정 · ${nodeObj.r.name}`} meta="왼쪽에서 고른 지역에 양식을 지정하고 보낸다">
+            <div className="grid2">
+              <Met l="이 지역에 직접" v={nodeOwn ? nodeOwn.profile_name : "없음"} h={nodeOwn ? `${localTime(nodeOwn.assigned_at)} · ${nodeOwn.assigned_by ?? ""}` : ""} />
+              <Met l="적용되는 양식(상속 포함)" v={nodeInh ? nodeInh.profile_name : "없음"} h={nodeInh && nodeInh !== nodeOwn ? `위 지역에서 물려받음 — ${nodeInh.label}` : ""} />
+            </div>
+            <div className="bar2" style={{ marginTop: 8 }}>
+              <button type="button" className="btn pri" disabled={!profile} onClick={() => run(async () => {
+                await api.setScheduleAssign({ node_id: node!, profile_id: profile!.id });
+                return `${nodeObj.r.name} ← ${profile!.name} 지정(보내기는 따로)`;
+              })}>{profile ? `이 지역에 "${profile.name}" 지정` : "왼쪽에서 양식을 고른다"}</button>
+              {nodeOwn && <button type="button" className="btn" onClick={() => run(async () => {
+                await api.setScheduleAssign({ node_id: node!, profile_id: null });
+                return "지정 해제";
+              })}>직접 지정 해제</button>}
+              <span className="sp" />
+              {profile && <button type="button" className="btn" onClick={() => deploy("node", String(node), nodeObj.r.name)}>이 지역 아래 단말에 "{profile.name}" 보내기</button>}
+            </div>
+          </Card>
+        )}
+        {devAssigns.length > 0 && (
+          <Card className="full" title="단말 예외" meta="전에 단말 하나에만 따로 지정해 둔 양식 — 해제하면 지역 지정을 따른다">
+            <table className="mini">
               <thead><tr><th>단말</th><th>양식</th><th>지정</th><th /></tr></thead>
               <tbody>{devAssigns.map((a) => (
                 <tr key={a.id}><td>{a.label}</td><td>{a.profile_name}</td><td>{localTime(a.assigned_at)}</td>
                   <td><button type="button" className="btn sm" onClick={() => run(async () => { await api.setScheduleAssign({ uuid: a.uuid!, profile_id: null }); return "예외 해제"; })}>해제</button></td></tr>
               ))}</tbody>
             </table>
-          )}
-        </Card>
+          </Card>
+        )}
 
         <Card className="full" title="적용 현황" meta={<>
           <span>{nodeObj ? `${nodeObj.r.name} 아래` : profile ? `"${profile.name}" 대상` : "운영 단말"} {nf(shownDevs.length)}대 · 적용됨 {nf(shownDevs.filter((d) => d.applied_ok).length)}</span>

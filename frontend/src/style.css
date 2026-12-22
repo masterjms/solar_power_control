@@ -162,6 +162,7 @@ table.mini{width:100%; border-collapse:collapse; font-size:var(--f1)}
 .mini th{font-weight:400; color:var(--muted); text-align:left; height:28px; border-bottom:1px solid var(--line2); padding:0 var(--s2); white-space:nowrap}
 .mini td{height:28px; border-bottom:1px solid var(--line2); padding:0 var(--s2); white-space:nowrap}
 .mini td.wrap{white-space:normal; word-break:break-all}
+.mini.dbt td:nth-child(2){white-space:normal}
 .mini td.n,.mini th.n{text-align:right}
 
 /* ===== 오른쪽 패널 ===== */
@@ -224,6 +225,7 @@ pre.json{margin:0; font-family:var(--mono); font-size:var(--f1); white-space:pre
 .tree.tall{max-height:calc(100vh - 260px); min-height:240px}
 .tree.short{max-height:260px}
 .tn{display:grid; grid-template-columns:20px minmax(0,1fr) auto; align-items:center; gap:var(--s1); height:32px; padding:0 var(--s3) 0 6px; cursor:pointer; border-left:3px solid transparent; user-select:none}
+.tn.flat{grid-template-columns:minmax(0,1fr) auto; padding-left:var(--s3)}
 .tn:hover{background:var(--hover)}
 .tn.on{background:var(--blue-soft); border-left-color:var(--blue); font-weight:600}
 .tn.dis{cursor:default}
@@ -385,6 +387,8 @@ pre.json{margin:0; font-family:var(--mono); font-size:var(--f1); white-space:pre
 .ro a.btn[href^="#"]{display:none} /* 게스트: 다른 화면으로 가는 버튼은 숨긴다 */
 /* "자세히"(문제점 43번 A안) — 기술 정보, 접힘, 최고관리자만(ui.Detail) */
 details.more{margin-top:var(--s2); font-size:var(--f1); color:var(--muted)}
+.plain{display:block; margin-top:2px; font-size:var(--f1); color:var(--muted); word-break:break-all}
+details.info summary small{font-weight:400; margin-left:var(--s2)}
 details.more summary{cursor:pointer; width:max-content}
 details.more[open] summary{margin-bottom:var(--s1)}
 .dh .exp{display:inline-flex; gap:6px; align-items:center; margin-left:auto} /* 기록 내보내기(문제점 48번) */
