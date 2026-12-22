@@ -472,3 +472,13 @@ OTA 를 받는 중(running)인 단말은 오프라인이어도 알람 "통신 �
 - **폐기 → 재등록**: 폐기(RETIRED)한 단말은 시설명·지역을 그대로 둔다(기록). 다시 접속해 승인 대기로 돌아오거나 화면에서 승인 대기로 되돌리면
   설치 정보(시설명·주소·좌표·지역·그룹·통신 주기 개별값·통신 주기 설정·원격 조작 표시, 단말 예외 스케줄, 적용 스케줄 기록)를 비운다.
   REGISTER_ACK 는 `site` `grp` 빈 값. STATE_CHANGE 이력 payload 에 `cleared:{site, grp}`. 지역관리자의 `GET /api/devices/pending-search` 로 찾을 수 있다.
+
+## 알림 2종·게스트 비밀번호·상단 표시 (2026-12-22, 문제점 80·64·71번)
+- 알람 kind 추가(고장 탭, 경고):
+  - `CHARGER_FAULT` 충전기 고장 — 최근 상태 보고 2번이 연속으로 `cs` D1(0x0002) = 1. 가장 최근 보고가 0 이면 해제. value `{cs}`.
+  - `NO_GENERATION` 전일 무발전 — 운영 단말의 가장 최근 하루 요약(어제, 아직 없으면 그제) `gen_wh` = 0. 다음 날 발전량 > 0 이면 해제.
+    그날 MPPT 무응답 알람이 걸쳐 있었거나 값이 없으면(옛 펌웨어) 띄우지 않는다. value `{gen_day, gen_wh}`.
+  - `lf`·`fc` 는 상태 보고 원문에 그대로 저장된다(화면 표시 없음).
+- 게스트 계정은 비밀번호 고정: 만들기·재설정 때 `must_change_password` false, 90일 만료 없음, `GET /api/me` 의 `can_change_password` false,
+  `POST /api/accounts/me/password` 는 403 `GUEST_PASSWORD_FIXED`. 게스트를 관리자로 올리면 그때 변경을 요구한다.
+- 상단 "시험용 접속 계정 열림" 표시 삭제. 열림/닫힘은 서버 상태 화면 "공용 시험 계정"에서 본다.

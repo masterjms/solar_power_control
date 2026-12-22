@@ -130,7 +130,8 @@ async def me(principal: Principal = Depends(current_user),
     reason = None
     if principal.source == "db":
         row = await db.scalar(select(AdminUser).where(AdminUser.username == principal.user))
-        if row is not None:
+        # 게스트는 비밀번호를 바꾸지 않는다 — 만들 때 받은 아이디·비밀번호 그대로 쓴다(문제점 64번).
+        if row is not None and principal.role != ac.ROLE_GUEST:
             now = dt.datetime.now(dt.timezone.utc)
             if row.must_change_password:
                 must_change, reason = True, "최고관리자가 정해 준 비밀번호입니다 — 본인만 아는 비밀번호로 바꿔 주세요."
@@ -139,7 +140,7 @@ async def me(principal: Principal = Depends(current_user),
     return {"user": principal.user, "role": principal.role, "source": principal.source,
             "region_ids": list(principal.region_ids) if principal.region_ids is not None else None,
             "regions": regions, "expires_at": principal.expires_at,
-            "can_change_password": principal.source == "db",
+            "can_change_password": principal.source == "db" and principal.role != ac.ROLE_GUEST,
             "must_change_password": must_change, "password_reason": reason,
             "password_rule": ac.PASSWORD_RULE,
             # 무동작 자동 로그아웃(분, 0 = 끔) — 서버 설정

@@ -28,6 +28,7 @@ from app.models.device import Device
 from app.models.event import DeviceEvent
 from app.models.schedule import DeviceSchedule
 from app.models.settings import DeviceSettings
+from app.models.telemetry import Telemetry, TelemetryDaily
 from app.mqtt.ota_runner import running_uuids
 from app.tasks.daily_rollup import KST
 
@@ -62,12 +63,15 @@ async def desired(db: AsyncSession, now: dt.datetime) -> dict[tuple[str, str], a
         .join(DeviceSchedule, DeviceSchedule.uuid == Device.uuid, isouter=True)
         .where(Device.state == DeviceState.ACTIVE.value)
     )
+    charger_candidates: list[str] = []
     # OTA 를 받는 중(START 받음)이면 단말이 일부러 MQTT 를 끊은 것 — 통신 두절로 올리지 않는다(사양서 §24.4).
     in_ota = await running_uuids(db)
     for (uuid, tm, last_seen, offline_at, cv_dev, cv_srv, is_online, sync, ss_known, ss_dev,
          tbl_crc, applied_crc) in rows:
         tm = tm or {}
         er = _int(tm.get("er"))
+        if ar.cs_fault(_int(tm.get("cs"))):
+            charger_candidates.append(uuid)
         for kind in ar.er_kinds(er):
             out[(uuid, kind)] = ar.Want({"er": er})
         if not is_online and uuid not in in_ota:
@@ -84,6 +88,9 @@ async def desired(db: AsyncSession, now: dt.datetime) -> dict[tuple[str, str], a
                 {"applied_crc": applied_crc, "device_crc": tbl_crc})
         if _int(tm.get("md")) == 1:
             out[(uuid, "LOCAL_OPERATION")] = ar.Want({"md": 1}, settings.alarm_local_hold_sec)
+
+    await _charger_fault(db, now, charger_candidates, out)
+    await _no_generation(db, now, out)
 
     for uuid, created in await db.execute(
         select(Device.uuid, Device.created_at).where(Device.state == DeviceState.PENDING.value)
@@ -102,6 +109,68 @@ async def desired(db: AsyncSession, now: dt.datetime) -> dict[tuple[str, str], a
     for uuid, n in reboots:
         out[(uuid, "REBOOT_FREQUENT")] = ar.Want({"count_today": int(n)})
     return out
+
+
+async def _charger_fault(db: AsyncSession, now: dt.datetime, uuids: list[str],
+                         out: dict[tuple[str, str], ar.Want]) -> None:
+    """충전기 고장(문제점 80번): 마지막 보고의 cs D1 = 1 인 단말만 최근 2개 보고를 읽어 연속인지 본다.
+    평소에는 후보가 없어 쿼리를 하지 않는다."""
+    since = now - dt.timedelta(days=2)
+    for i in range(0, len(uuids), _CHUNK):
+        ranked = (
+            select(Telemetry.uuid, Telemetry.cs,
+                   func.row_number().over(partition_by=Telemetry.uuid,
+                                          order_by=Telemetry.received_at.desc()).label("rn"))
+            .where(Telemetry.uuid.in_(uuids[i:i + _CHUNK]), Telemetry.received_at >= since)
+            .subquery()
+        )
+        recent: dict[str, list[Any]] = {}
+        for uuid, cs, _rn in await db.execute(
+                select(ranked.c.uuid, ranked.c.cs, ranked.c.rn)
+                .where(ranked.c.rn <= ar.CHARGER_FAULT_REPORTS).order_by(ranked.c.uuid, ranked.c.rn)):
+            recent.setdefault(uuid, []).append(cs)
+        for uuid, values in recent.items():
+            if ar.charger_fault(values):
+                out[(uuid, "CHARGER_FAULT")] = ar.Want({"cs": values[0]})
+
+
+async def _no_generation(db: AsyncSession, now: dt.datetime,
+                         out: dict[tuple[str, str], ar.Want]) -> None:
+    """전일 무발전(문제점 80번): 운영 단말의 가장 최근 하루 요약(어제, 아직 없으면 그제)의 발전량이 0.
+    하루 요약은 매일 00:30 에 쓰이므로 사실상 하루 한 번 바뀐다. 다음 날 발전량이 0 보다 크면 저절로 닫힌다."""
+    today = now.astimezone(KST).date()
+    latest = (
+        select(TelemetryDaily.uuid, func.max(TelemetryDaily.day).label("day"))
+        .where(TelemetryDaily.day < today, TelemetryDaily.day >= today - dt.timedelta(days=2),
+               TelemetryDaily.gen_wh.is_not(None))
+        .group_by(TelemetryDaily.uuid).subquery()
+    )
+    rows = (await db.execute(
+        select(TelemetryDaily.uuid, TelemetryDaily.day, TelemetryDaily.gen_wh)
+        .join(latest, and_(latest.c.uuid == TelemetryDaily.uuid, latest.c.day == TelemetryDaily.day))
+        .join(Device, and_(Device.uuid == TelemetryDaily.uuid,
+                           Device.state == DeviceState.ACTIVE.value))
+        .where(TelemetryDaily.gen_wh == 0)
+    )).all()
+    if not rows:
+        return
+    # 그날 MPPT 무응답 알람이 걸쳐 있었으면 뺀다 — 발전을 안 한 게 아니라 값을 못 읽은 날이다.
+    days = {r.day for r in rows}
+    start = dt.datetime.combine(min(days), dt.time(0), tzinfo=KST)
+    end = dt.datetime.combine(max(days) + dt.timedelta(days=1), dt.time(0), tzinfo=KST)
+    mppt: dict[str, list[tuple[dt.datetime, dt.datetime | None]]] = {}
+    for uuid, first, closed in await db.execute(
+            select(Alarm.uuid, Alarm.first_seen_at, Alarm.closed_at)
+            .where(Alarm.kind == "MPPT_OFFLINE", Alarm.opened_at.is_not(None),
+                   Alarm.uuid.in_([r.uuid for r in rows]), Alarm.first_seen_at < end,
+                   (Alarm.closed_at.is_(None)) | (Alarm.closed_at > start))):
+        mppt.setdefault(uuid, []).append((first, closed))
+    for uuid, day, gen_wh in rows:
+        d0 = dt.datetime.combine(day, dt.time(0), tzinfo=KST)
+        d1 = d0 + dt.timedelta(days=1)
+        offline = any(first < d1 and (closed is None or closed > d0) for first, closed in mppt.get(uuid, []))
+        if ar.no_generation(gen_wh, offline):
+            out[(uuid, "NO_GENERATION")] = ar.Want({"gen_day": day.isoformat(), "gen_wh": 0}, since=d1)
 
 
 async def evaluate(db: AsyncSession, now: dt.datetime) -> ar.Plan:

@@ -404,6 +404,34 @@ async def _assign_node(db: AsyncSession, device: Device, node_id: int | None) ->
     return (old_grp or None) != (device.grp or None)
 
 
+#: 수위 단말로 보는 기간 — 이 안에 wr 1 보고가 있었으면 그룹의 WATER retain 을 정리한다.
+_WATER_LOOKBACK = dt.timedelta(days=30)
+
+
+async def _clear_water_retain(
+    db: AsyncSession, publisher: MqttPublisher, uuid: str, old_grp: str | None
+) -> bool:
+    """수위 단말(최근 wr 1 을 보낸 단말)이 폐기·삭제되거나 그룹이 바뀌면 옛 그룹의 WATER retain 을 지운다
+    (문제점 83번, 서버 업무 2026-12-18 §2.4). 지우기는 정리일 뿐이다 — 안 지워도 단말이 오래된 값은 버린다.
+    그래서 실패해도 요청을 막지 않는다. 수위 단말인지는 따로 저장하지 않고 상태 보고 원문에서 본다."""
+    grp = (old_grp or "").strip()
+    if not grp:
+        return False
+    try:
+        relayed = await db.scalar(
+            select(Telemetry.uuid).where(
+                Telemetry.uuid == uuid, Telemetry.received_at >= _now() - _WATER_LOOKBACK,
+                Telemetry.raw["wr"].as_string() == "1").limit(1))
+        if relayed is None:
+            return False
+        await publisher.clear_water(grp=grp)
+    except Exception:  # noqa: BLE001
+        log.exception("수위 중계 retain 정리 실패 %s (그룹 %s) — 단말이 오래된 값은 버리므로 동작에는 영향 없음", uuid, grp)
+        return False
+    log.info("수위 단말 %s — 옛 그룹 %s 의 WATER retain 지움", uuid, grp)
+    return True
+
+
 async def set_state(
     db: AsyncSession, uuid: str, patch: StatePatch, publisher: MqttPublisher
 ) -> StateOut:
@@ -418,6 +446,7 @@ async def set_state(
     if device is None:
         raise DeviceNotFound(detail={"uuid": uuid})
     old = device.state
+    old_grp = device.grp
     if patch.state not in STATE_TRANSITIONS.get(old, frozenset()):
         raise InvalidStateTransition(
             detail={"from": old, "to": patch.state, "allowed": sorted(STATE_TRANSITIONS[old])}
@@ -450,6 +479,8 @@ async def set_state(
     await db.flush()
 
     published, payload = await _publish_register_ack(db, device, publisher, now)
+    if patch.state == DeviceState.RETIRED.value or (old_grp or None) != (device.grp or None):
+        await _clear_water_retain(db, publisher, uuid, old_grp)
     return StateOut(uuid=uuid, state=device.state, site=device.site, node_id=device.node_id,
                     grp=device.grp, published=published, register_ack=payload)
 
@@ -514,6 +545,7 @@ async def patch_config(
     if "bjd_code" in sent:
         device.bjd_code = patch.bjd_code
     grp_changed = False
+    old_grp = device.grp
     if "node_id" in sent:
         # node_id 가 bjd_code 보다 우선 — 같이 오면 말단의 코드로 덮는다.
         grp_changed = await _assign_node(db, device, patch.node_id)
@@ -534,6 +566,8 @@ async def patch_config(
     ack_republished = False
     if (device.site != old_site or grp_changed) and device.state in _SITE_REPUBLISH_STATES:
         ack_republished, _ = await _publish_register_ack(db, device, publisher, now)
+    if grp_changed:
+        await _clear_water_retain(db, publisher, uuid, old_grp)
 
     published = False
     reason: str | None = None
@@ -605,8 +639,10 @@ async def ping(db: AsyncSession, uuid: str, publisher: MqttPublisher) -> PingOut
 async def delete_device(db: AsyncSession, uuid: str, publisher: MqttPublisher) -> DeleteOut:
     """행 삭제 + REGISTER_ACK retain 삭제. 이력(telemetry/device_event)은 남긴다.
     계정 파일은 손대지 않는다(단말 계정은 파일에 없다 — ADR-003)."""
-    if await db.get(Device, uuid) is None:
+    device = await db.get(Device, uuid)
+    if device is None:
         raise DeviceNotFound(detail={"uuid": uuid})
+    await _clear_water_retain(db, publisher, uuid, device.grp)
     await db.execute(delete(Device).where(Device.uuid == uuid))
     await db.flush()
     cleared = True

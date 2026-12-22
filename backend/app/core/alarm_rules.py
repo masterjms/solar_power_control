@@ -44,6 +44,9 @@ KINDS: dict[str, Kind] = {
     "MPPT_OFFLINE": Kind(TAB_FAULT, SEV_WARN, "MPPT 무응답", 0x0010),
     "SCHEDULE_DEFAULT": Kind(TAB_FAULT, SEV_CAUTION, "기본 스케줄 사용", 0x0020),
     "RTC_INVALID": Kind(TAB_FAULT, SEV_CAUTION, "시각 미확보", 0x0002),
+    # 문제점 80번(2026-10-30, 대구공장#1 충전 정지 후속) — er 가 아니라 이미 받는 값으로 판정한다.
+    "CHARGER_FAULT": Kind(TAB_FAULT, SEV_WARN, "충전기 고장"),
+    "NO_GENERATION": Kind(TAB_FAULT, SEV_WARN, "전일 무발전"),
     "OFFLINE": Kind(TAB_COMM, SEV_WARN, "통신 두절"),
     "REBOOT_FREQUENT": Kind(TAB_COMM, SEV_CAUTION, "재부팅 잦음"),
     "PENDING": Kind(TAB_PENDING, SEV_INFO, "승인 대기"),
@@ -60,6 +63,29 @@ def er_kinds(er: int | None) -> list[str]:
     if not er:
         return []
     return [k for k, bit in ER_KINDS.items() if er & bit]
+
+
+#: `cs`(MPPT 0x3201 충전기 상태) D1 = Fault.
+CS_FAULT_BIT = 0x0002
+#: 충전기 고장으로 보는 연속 보고 수 — 한 번만 보면 칩이 스스로 푸는 짧은 고장까지 걸린다(문제점 80번).
+CHARGER_FAULT_REPORTS = 2
+
+
+def cs_fault(cs: Any) -> bool:
+    return isinstance(cs, int) and not isinstance(cs, bool) and bool(cs & CS_FAULT_BIT)
+
+
+def charger_fault(recent_cs: list[Any]) -> bool:
+    """최근 보고의 cs(최신 먼저)로 충전기 고장 판정 — 최근 2번이 연속으로 D1 = 1 일 때만.
+    가장 최근 보고가 D1 = 0 이면 해제다."""
+    head = recent_cs[:CHARGER_FAULT_REPORTS]
+    return len(head) == CHARGER_FAULT_REPORTS and all(cs_fault(c) for c in head)
+
+
+def no_generation(gen_wh: int | None, mppt_offline_that_day: bool) -> bool:
+    """전일 무발전 — 그날 단말이 적산한 발전량이 0. 값이 없거나(옛 펌웨어·종일 MPPT 무응답)
+    그날 MPPT 무응답 알람이 있었으면 띄우지 않는다(발전을 안 한 게 아니라 못 읽은 것)."""
+    return gen_wh == 0 and not mppt_offline_that_day
 
 
 @dataclass(frozen=True)

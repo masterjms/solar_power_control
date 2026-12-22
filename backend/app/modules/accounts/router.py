@@ -89,8 +89,9 @@ def _out(a: AdminUser, tops: dict[int, str], now: dt.datetime) -> dict[str, Any]
         "disabled": a.disabled, "created_by": a.created_by, "created_at": a.created_at,
         "last_login_at": a.last_login_at, "source": "db",
         # 문제점 54번: 관리자가 정한 비밀번호(바꿔야 함)·90일 지남
-        "must_change_password": a.must_change_password,
-        "password_expired": ac.password_expired(a.password_changed_at, now),
+        # 게스트는 비밀번호 고정(문제점 64번) — 둘 다 표시하지 않는다.
+        "must_change_password": a.must_change_password and a.role != ac.ROLE_GUEST,
+        "password_expired": a.role != ac.ROLE_GUEST and ac.password_expired(a.password_changed_at, now),
     }
 
 
@@ -173,7 +174,9 @@ async def create_account(body: AccountIn, me: Principal = Depends(current_user),
         raise AccountInvalid(detail={"fields": errors})
     a = AdminUser(username=username, password_hash=ac.hash_password(body.password), role=body.role,
                   region_ids=None if body.role == ac.ROLE_SUPER else sorted(set(body.region_ids or [])),
-                  expires_at=expires, created_by=me.user, must_change_password=True)
+                  expires_at=expires, created_by=me.user,
+                  # 관리자가 정한 비밀번호는 본인이 바꾸게 한다. 게스트는 받은 그대로 쓴다(문제점 64번).
+                  must_change_password=body.role != ac.ROLE_GUEST)
     db.add(a)
     await db.flush()
     log.info("계정 만듦: %s(%s) by %s", username, body.role, me.user)
@@ -187,6 +190,9 @@ async def my_password(body: MyPasswordIn, me: Principal = Depends(current_user),
     a = await db.scalar(select(AdminUser).where(AdminUser.username == me.user))
     if a is None:
         raise Forbidden(".env 계정의 비밀번호는 서버 .env 에서 바꿉니다.", code="ENV_ACCOUNT")
+    if a.role == ac.ROLE_GUEST:
+        # 게스트 비밀번호는 고정 — 바꾸려면 최고관리자가 재설정한다(문제점 64번).
+        raise Forbidden("게스트 계정의 비밀번호는 최고관리자가 정합니다.", code="GUEST_PASSWORD_FIXED")
     if not ac.verify_password(body.old, a.password_hash):
         raise LoginFailed("지금 비밀번호가 맞지 않습니다.", code="BAD_PASSWORD")
     if why := ac.password_problem(body.new):
@@ -241,6 +247,9 @@ async def patch_account(account_id: int, body: AccountPatch, me: Principal = Dep
         errors["role"] = "자기 자신의 최고관리자 권한은 내리거나 중지할 수 없다"
     if errors:
         raise AccountInvalid(detail={"fields": errors})
+    if a.role == ac.ROLE_GUEST and role != ac.ROLE_GUEST:
+        # 게스트(비밀번호 고정)를 관리자로 올리면 그때부터는 본인이 비밀번호를 바꾸게 한다(문제점 64번).
+        a.must_change_password = True
     a.role = role
     a.region_ids = None if role == ac.ROLE_SUPER else sorted(set(regions or []))
     a.expires_at = expires
@@ -261,7 +270,8 @@ async def reset_password(account_id: int, body: PasswordIn, me: Principal = Depe
         raise AccountInvalid(detail={"fields": {"password": why}})
     a.password_hash = ac.hash_password(body.password)
     a.password_changed_at = ac.password_changed_now(_now())
-    a.must_change_password = True  # 관리자가 정한 비밀번호 — 본인이 로그인하면 바꾸게
+    # 관리자가 정한 비밀번호 — 본인이 로그인하면 바꾸게. 게스트는 받은 그대로 쓴다(문제점 64번).
+    a.must_change_password = a.role != ac.ROLE_GUEST
     db.add(LoginLog(username=a.username, ok=True, reason="unlock", ip=None))  # 재설정은 잠금도 푼다
     log.info("비밀번호 재설정: %s by %s", a.username, me.user)
     return {"ok": True}

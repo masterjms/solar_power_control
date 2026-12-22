@@ -507,3 +507,13 @@ Telemetry 에 `eg`(금일 발전) · `eu`(금일 사용) · `yg`(전일 발전) 
 - 날짜별 기록: `telemetry_daily.gen_wh`·`use_wh` = 다음날 00:05 뒤 처음 받은 `yg`·`yu`, 0 이면 그날 마지막 `eg`·`eu`(`tasks/daily_rollup._DEVICE_ENERGY_SQL`, 00:30 실행).
 - `li`(부하 전류)는 LOAD1 + LOAD2 합계로 뜻이 바뀌었다(값 형식은 그대로).
 - `eg` 가 없는 옛 펌웨어 단말만 예전처럼 서버가 `pp`·`li×bv` 를 적분한다.
+
+## 수위 중계 WATER (2026-12-22, 문제점 83번 — docs/spec/서버_업무_2026-12-18_수위중계_QoS1.md W-2)
+- 상태 보고(중복으로 버린 것 제외)에서 `wr == 1`, `ws` 가 0~9 정수, 그 단말이 운영(ACTIVE)이고 `grp` 가 있으면
+  `iotlight/group/{grp}/cmd` 에 `{"type":"WATER","ws":<ws>,"ts":"<ts>"}` 를 **QoS 1, retain 1** 로 발행한다(`core/water_rules`, `TelemetryBuffer._relay_water`).
+- `ws`·`ts` 는 보고 값 그대로. **값이 같아도 매번 발행**(1번 단말이 메아리로 수신 확인). 저장·변화 판정·응답 확인·재시도·알람 없음.
+- **retain 정책 예외**: 그룹 cmd topic 의 retain 은 `WATER` 만이다. `COMMAND` 는 지금처럼 retain 하지 않는다(ADR-002).
+  옛 `WATER` 가 재접속 단말에 와도 단말이 `ts` 로 나이를 재서 보고 주기 x 3 을 넘은 값은 버린다.
+- 지우기(빈 retain): 수위 단말(최근 30일 안에 `wr` 1 을 보낸 단말 — 상태 보고 원문으로 판단, 따로 저장 안 함)이
+  폐기·삭제되거나 그룹이 바뀌면 옛 그룹의 보관본을 지운다. [수위 중계 끄기] 버튼은 아직 없다(나중).
+- 발행 수: `/api/metrics` 의 `water_relayed`. 참고 구현 `water_relay.py` 는 시험 계정이 들어 있어 저장소에 넣지 않았다.

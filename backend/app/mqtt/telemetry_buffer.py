@@ -66,6 +66,7 @@ from app.config import settings
 from app.constants import DeviceState, EventKind
 from app.core.metrics import metrics
 from app.core.settings_rules import SYNC_LOCAL_SAVED, SYNC_SYNCED
+from app.core.water_rules import water_payload
 from app.db import session_scope
 from app.core.override import apply_channels
 from app.models.command import CommandTarget
@@ -85,6 +86,7 @@ from app.mqtt.config_sync import ConfigSyncQueue
 if TYPE_CHECKING:
     from app.mqtt.command_retry import CommandRetrier
     from app.mqtt.deploy_runner import DeployRunner
+    from app.mqtt.publisher import MqttPublisher
     from app.mqtt.settings_sync import SettingsSync
 
 log = logging.getLogger(__name__)
@@ -212,6 +214,7 @@ class TelemetryBuffer:
         retrier: CommandRetrier | None = None,
         settings_sync: SettingsSync | None = None,
         deploy_runner: DeployRunner | None = None,
+        publisher: MqttPublisher | None = None,
     ) -> None:
         self._interval = interval_sec if interval_sec is not None else settings.flush_interval
         self._max_pending = max_pending or settings.telemetry_flush_max_pending
@@ -222,6 +225,8 @@ class TelemetryBuffer:
         self._settings_sync = settings_sync
         #: S-25 스케줄 배포 — 오프라인이었던 단말이 보내면 대기 항목을 바로 진행(ADR-010).
         self._deploy_runner = deploy_runner
+        #: 수위 중계 WATER 발행(문제점 83번). 없으면(단위 시험) 중계하지 않는다.
+        self._publisher = publisher
         #: 이력 후보. (uuid, payload, received_at) 도착 순서대로.
         self._rows: list[tuple[str, dict[str, Any], dt.datetime]] = []
         #: uuid → 마지막 last_sq. 기동 시 warm() 으로 채운다.
@@ -355,6 +360,34 @@ class TelemetryBuffer:
             entry["sq"] = sq_value
         return latest, events
 
+    # ── 수위 중계(문제점 83번) ──────────────────────────────────────────
+    async def _relay_water(self, batch: list[tuple[str, dict[str, Any], dt.datetime]]) -> int:
+        """wr 1 보고마다 그 단말 그룹에 WATER 를 retain 으로 내려 준다(core/water_rules). 예외를 올리지 않는다.
+
+        batch 는 중복(QoS 1 재전송)을 이미 뺀 것이다 — 늦게 온 중복이 옛 수위를 내려 보내지 않는다.
+        값이 같아도 매번 발행한다(단말이 메아리로 수신을 확인). 운영(ACTIVE)이고 그룹이 있는 단말만.
+        평소(수위 값이 없는 보고)에는 DB 도 브로커도 건드리지 않는다."""
+        todo = [(uuid, p) for uuid, payload, _ in batch if (p := water_payload(payload)) is not None]
+        if not todo or self._publisher is None:
+            return 0
+        sent = 0
+        try:
+            async with session_scope() as db:
+                grp_of = {u: g for u, g in await db.execute(
+                    select(Device.uuid, Device.grp).where(
+                        Device.uuid.in_({u for u, _ in todo}),
+                        Device.state == DeviceState.ACTIVE.value, Device.grp.is_not(None)))}
+            for uuid, payload in todo:
+                grp = (grp_of.get(uuid) or "").strip()
+                if not grp:
+                    log.info("수위 보고 %s ws=%s — 그룹 없음·운영 아님, 중계 안 함", uuid, payload["ws"])
+                    continue
+                await self._publisher.publish_water(grp=grp, payload=payload)
+                sent += 1
+        except Exception:  # noqa: BLE001 — 브로커 끊김 등. 단말이 60초 뒤 다시 보고한다(2번까지).
+            log.exception("수위 중계 실패 (%d건 중 %d건 보냄)", len(todo), sent)
+        return sent
+
     # ── 쓰기 ────────────────────────────────────────────────────────────
     async def flush(self) -> int:
         """대기분을 한 트랜잭션에 쓰고, cv 불일치 ACTIVE 단말을 CONFIG 큐에 넣는다. 반환: 행 수."""
@@ -461,6 +494,7 @@ class TelemetryBuffer:
         if local_saved:
             metrics.settings_local_saved += local_saved
             log.info("Telemetry ss 변화 — 현장 저장(local_saved) %d대", local_saved)
+        await self._relay_water(batch)
         if self._retrier is not None:
             # 커밋 뒤. 후보 집합에 없는 uuid 는 쿼리 없이 걸러진다(평소 비용 0).
             await self._retrier.on_device_messages(latest.keys(), reason="telemetry")

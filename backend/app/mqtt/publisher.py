@@ -8,7 +8,8 @@
      줄바꿈을 여러 줄로 넘겨 단말이 한 메시지로 못 읽는다(UI_항목_명세 8.4). 줄바꿈이 섞이면
      발행 전에 막는다)
   2. 크기 검사 (900B 초과 = 발행 전에 실패, 800B 초과 = 경고. 단말 수신 줄 1,024B 한계, ADR-007)
-  3. QoS / retain 정책 — cmd 는 절대 retain 하지 않고, retain 은 REGISTER_ACK 하나뿐(ADR-002)
+  3. QoS / retain 정책 — COMMAND 등 cmd 는 절대 retain 하지 않는다. retain 은 REGISTER_ACK(ADR-002)와
+     수위 중계 WATER(그룹 cmd topic, 문제점 83번 — 단말이 ts 로 오래된 값을 버려 안전) 둘뿐이다
 
 5차 COMMAND(command_payload) · 6차 SCH · 7차 OTA 빌더가 여기 있다/추가된다. 그때도 규칙은 같다 —
 빌더는 dict 를 만들고, 실제 전송은 _send() 하나만 쓴다.
@@ -213,6 +214,24 @@ class MqttPublisher:
         raw = encode(payload)
         await self._send(topics.device_cmd(uuid), payload, qos=_QOS_CMD, retain=False)
         return len(raw)
+
+    # ── 수위 중계(문제점 83번) ─────────────────────────────────────────
+    async def publish_water(self, *, grp: str, payload: Mapping[str, Any]) -> None:
+        """WATER — 그룹 cmd topic 에 QoS 1, **retain**. 그룹 topic 에서 retain 을 쓰는 것은 이것뿐이다
+        (COMMAND 는 publish_command — retain 하지 않는다)."""
+        if payload.get("type") != "WATER":
+            raise ValueError(f"WATER 가 아닌 payload: {payload.get('type')}")
+        await self._send(topics.group_cmd(grp), payload, qos=_QOS_CMD, retain=True)
+        metrics.water_relayed += 1
+
+    async def clear_water(self, *, grp: str) -> None:
+        """그 그룹의 WATER retain 보관본 삭제(빈 payload + retain). COMMAND 는 retain 하지 않으므로 영향 없다."""
+        try:
+            await self._conn.raw_publish(topics.group_cmd(grp), b"", qos=_QOS_CMD, retain=True)
+        except Exception:
+            metrics.mqtt_publish_failures += 1
+            raise
+        log.info("MQTT → %s (WATER retain 삭제)", topics.group_cmd(grp))
 
     async def publish_ota_start(self, *, uuid: str, payload: Mapping[str, Any]) -> int:
         """7차 OTA_START(사양서 §24.3) — **개별 cmd topic 만**(그룹·전체로 오면 단말이 응답 없이 버린다). 보낸 바이트 수."""

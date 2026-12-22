@@ -47,6 +47,8 @@ export function alarmValue(a: Alarm): string {
     const names = ER_KO.filter(([bit]) => er & bit).map(([, n]) => n);
     return names.length ? names.join(", ") : er === 0 ? "정상" : "알 수 없는 오류";
   }
+  if ("gen_day" in v) return `${String(v.gen_day).slice(5).replace("-", "/")} 발전량 0`;
+  if ("cs" in v) return "충전기 고장 상태(연속 2회)";
   if ("cv_device" in v) return "설정 반영 대기";
   if ("count_today" in v) return `오늘 재부팅 ${v.count_today}회`;
   if ("last_seen_at" in v) return `마지막 수신 ${relTime(v.last_seen_at as string | null)}`;
@@ -60,6 +62,8 @@ export function alarmValue(a: Alarm): string {
 export function alarmRaw(a: Alarm): string {
   const v = a.value ?? {};
   if (typeof v.er === "number") return `er 0x${v.er.toString(16).padStart(4, "0")}`;
+  if ("cs" in v && typeof v.cs === "number") return `cs 0x${v.cs.toString(16).padStart(4, "0")} (D1 = 1)`;
+  if ("gen_day" in v) return `${v.gen_day} gen_wh 0`;
   if ("cv_device" in v) return `cv 단말 ${v.cv_device} / 서버 ${v.cv_server}`;
   if ("ss_known" in v) return `ss 서버 ${v.ss_known ?? "-"} / 단말 ${v.ss_telemetry ?? "-"}`;
   if ("applied_crc" in v) return `적용 ${v.applied_crc} / 단말 ${v.device_crc}`;

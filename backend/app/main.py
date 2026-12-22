@@ -135,7 +135,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     deploy_runner = DeployRunner(publisher, settings_sync)
     ota_runner = OtaRunner(publisher)
     telemetry_buffer = TelemetryBuffer(config_sync=config_sync, retrier=retrier,
-                                       settings_sync=settings_sync, deploy_runner=deploy_runner)
+                                       settings_sync=settings_sync, deploy_runner=deploy_runner,
+                                       publisher=publisher)
     dispatcher = Dispatcher(buffer=telemetry_buffer, config_sync=config_sync, retrier=retrier,
                             settings_sync=settings_sync, deploy_runner=deploy_runner)
     broker_log = BrokerLogTail()

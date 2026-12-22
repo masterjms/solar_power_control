@@ -97,7 +97,7 @@ function AccountForm({ data, onDone }: { data: AccountList; onDone: (msg: string
       <label>처음 비밀번호
         <input type="password" value={password} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)} />
         {errs.password ? <small className="c-alarm">{errs.password}</small>
-          : <small>3종류 8자·2종류 10자 이상 — 본인이 처음 로그인하면 바꿔야 합니다</small>}</label>
+          : <small>3종류 8자·2종류 10자 이상 — {role === "guest" ? "게스트는 이 비밀번호를 그대로 씁니다(바꾸기 없음)" : "본인이 처음 로그인하면 바꿔야 합니다"}</small>}</label>
       <label className="w2">역할
         <span className="chips">
           {ROLE_OPTS.map(([r, l, h]) => (

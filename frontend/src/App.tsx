@@ -75,7 +75,6 @@ export default function App() {
   const [pwOpen, setPwOpen] = useState(false);
   useIdleLogout(me?.idle_logout_min);
   const guest = me?.role === "guest";
-  const isSuper = !me || me.role === "super_admin";
   // 역할에 없는 메뉴로 들어오면(주소창에 #… 직접) 대시보드로
   useEffect(() => {
     if (me && !pageAllowed(page, me.role)) location.hash = "#dash";
@@ -177,11 +176,7 @@ export default function App() {
             </div>
           </div>
           <span className="sp" />
-          {isSuper && health?.test_account_enabled && (
-            <span className="pill warn" title="모든 단말이 같이 쓰는 시험용 접속 계정이 열려 있습니다 — 운영 전에 닫으세요(서버 상태 화면)">
-              <span className="dot" style={{ background: "var(--warn)" }} />시험용 접속 계정 열림
-            </span>
-          )}
+          {/* "시험용 접속 계정 열림" 표시는 뺐다(문제점 71번) — 열림/닫힘은 서버 상태 화면의 "공용 시험 계정"에서 본다. */}
           {health && health.telemetry_dropped > 0 && (
             <span className="pill alarm" title="서버가 받은 보고를 저장하지 못한 건수 — 서버 상태 화면 참고">보고 저장 실패 {nf(health.telemetry_dropped)}건</span>
           )}

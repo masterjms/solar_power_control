@@ -36,6 +36,8 @@ class Metrics:
         self.telemetry_not_active = 0
         #: 같은 단말의 sq·ts 가 같아 버린 TELEMETRY(QoS 1 재전송, 문제점 82번).
         self.telemetry_duplicate = 0
+        #: 수위 중계 WATER 발행 수(문제점 83번).
+        self.water_relayed = 0
         #: REGISTER 응답 대기열에서 상한 초과로 버린 건수.
         self.register_reply_dropped = 0
         #: REGISTER_ACK retain 발행 수 (REGISTER 응답 + 관리자 상태 변경 + 재발행).
@@ -100,6 +102,7 @@ class Metrics:
             "telemetry_dropped": self.telemetry_dropped,
             "telemetry_not_active": self.telemetry_not_active,
             "telemetry_duplicate": self.telemetry_duplicate,
+            "water_relayed": self.water_relayed,
             "flush_failures": self.flush_failures,
             "flush_ms_last": round(self.flush_ms_last, 1),
             "flush_ms_max": round(self.flush_ms_max, 1),

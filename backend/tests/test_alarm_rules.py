@@ -61,3 +61,21 @@ def test_kinds_table_matches_spec():
     assert {k.tab for k in ar.KINDS.values()} == set(ar.TABS)
     assert ar.severity_of("OFFLINE") == ar.SEV_WARN and ar.severity_of("PENDING") == ar.SEV_INFO
     assert ar.SEVERITY_RANK[ar.SEV_WARN] < ar.SEVERITY_RANK[ar.SEV_CAUTION] < ar.SEVERITY_RANK[ar.SEV_INFO]
+
+
+# ── 문제점 80번: 충전기 고장(cs D1 연속 2회) · 전일 무발전 ─────────────────
+def test_charger_fault_needs_two_consecutive_reports():
+    assert ar.charger_fault([3075, 3075])            # 0x0C03 — D1 = 1 두 번
+    assert not ar.charger_fault([3075, 3073])        # 한 번만(칩이 스스로 푸는 짧은 고장)
+    assert not ar.charger_fault([3073, 3075])        # 최신이 정상 = 해제
+    assert not ar.charger_fault([3075])              # 보고 하나뿐
+    assert not ar.charger_fault([None, 3075]) and not ar.charger_fault([])
+    assert ar.charger_fault([2, 2, 0])               # 그 전 값은 보지 않는다
+
+
+def test_no_generation():
+    assert ar.no_generation(0, False)
+    assert not ar.no_generation(0, True)             # 그날 MPPT 무응답 — 못 읽은 날
+    assert not ar.no_generation(None, False)         # 값 없음(옛 펌웨어)
+    assert not ar.no_generation(120, False)
+    assert ar.KINDS["CHARGER_FAULT"].tab == ar.TAB_FAULT and ar.KINDS["NO_GENERATION"].severity == ar.SEV_WARN
