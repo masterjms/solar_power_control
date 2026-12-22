@@ -2,7 +2,7 @@
 
     POST /api/auth/login   {user, password} → 쿠키 발급.
                            nginx 가 인증 없이 통과시키고 요청 수를 제한한다.
-    POST /api/auth/logout  쿠키 지움.
+    POST /api/auth/logout  쿠키 지움. ?idle=true 는 무동작 자동 로그아웃. login_log 에 logout / idle_logout.
     GET  /api/auth/check   nginx auth_request 전용 — 200 + X-Auth-User / 401. 본문 없음.
 
 계정: .env(ADMIN_USER·OPERATOR_USER) 먼저, 없으면 DB(admin_user — 화면에서 만든 계정). DB 계정은
@@ -118,7 +118,17 @@ async def login(body: LoginIn, request: Request, response: Response,
 
 
 @router.post("/logout")
-async def logout(response: Response) -> dict[str, bool]:
+async def logout(request: Request, response: Response, idle: bool = False,
+                 db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
+    """쿠키 지움. 로그인 기록에 "로그아웃"(idle=true 면 "자동 로그아웃")을 남긴다(문제점 72번).
+    유효한 로그인 상태에서 누른 것만 남긴다. 브라우저를 그냥 닫거나 로그인 유지 기간이 끝난 것은
+    서버가 알 수 없어 기록이 없다."""
+    try:
+        user = await session_user(db, request.cookies.get(ws.COOKIE))
+        if user:
+            await _log(db, user, True, "idle_logout" if idle else "logout", request)
+    except Exception:  # noqa: BLE001 — 기록 실패가 로그아웃을 막으면 안 된다
+        log.exception("로그아웃 기록 실패")
     response.delete_cookie(ws.COOKIE, path="/")
     return {"ok": True}
 

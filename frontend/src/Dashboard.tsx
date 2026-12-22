@@ -55,7 +55,7 @@ export default function Dashboard({ counts, total, tick, onSelect, readOnly = fa
   useEffect(() => {
     let alive = true;
     const load = () =>
-      api.alarms({ status: "open", tab: tab === "all" ? undefined : tab, size: 50 })
+      api.alarms({ status: "open", tab: tab === "all" ? undefined : tab, size: 50, acked: false })
         .then((r) => alive && (setAlarms(r), setAlarmErr(null)))
         .catch((e) => alive && setAlarmErr(errorText(e)));
     load();

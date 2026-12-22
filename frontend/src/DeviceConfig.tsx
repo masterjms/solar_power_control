@@ -48,6 +48,19 @@ const tblText = (v: unknown): string => {
   if (typeof v === "object" && v && "region" in v && (v as { region?: unknown }).region) return `${String((v as { region: unknown }).region)} 표`;
   return "표 있음";
 };
+/** 변경 이력 비고의 표 조건(JSON) → 읽는 한 줄(문제점 73번 — 좁은 칸에 JSON 을 접어 넣어 한 글자씩 꺾였다). */
+const tblNote = (v: unknown): string => {
+  if (!v || typeof v !== "object") return v === null || v === undefined || v === "" ? "-" : String(v);
+  const o = v as Record<string, unknown>;
+  const num = (k: string) => (typeof o[k] === "number" ? (o[k] as number) : null);
+  const lat = num("lat_e6"), lon = num("lon_e6"), on = num("on"), off = num("off");
+  return [
+    o.region ? `${String(o.region)} 표` : "표",
+    lat !== null && lon !== null ? `좌표 ${(lat / 1e6).toFixed(4)}, ${(lon / 1e6).toFixed(4)}` : "",
+    on !== null && off !== null ? `보정 ${signed(on)} / ${signed(off)}분` : "",
+    o.crc ? `표 확인값 ${String(o.crc)}` : "",
+  ].filter(Boolean).join(" · ");
+};
 const kindName = (k: string) => KIND_NAME[k] ?? k;
 /** 단말 응답 결과 → 화면 글자. */
 const resultLabel = (r: string | null | undefined) =>
@@ -862,9 +875,9 @@ function SettingsPanel({ uuid, schema, onSelect }: { uuid: string; schema: Setti
                   {h.key === "tbl" /* 표는 JSON 이라 결과만 — 원문은 자세히(문제점 43번) */
                     ? <td className="n">{tblText(h.old)} → <b>{tblText(h.new)}</b></td>
                     : <td className="n">{fmtVal(itemOf(h.key), h.old)} → <b>{fmtVal(itemOf(h.key), h.new)}</b></td>}
-                  {h.key === "tbl" /* 표 내용(JSON)은 비고에 온다 — 지역 이름만, 원문은 자세히 */
-                    ? <td className="wrap">{tblText(parseJson(h.note))}<Detail><code className="payload">{str(h.note)}</code></Detail></td>
-                    : <td className="wrap">{str(h.note)}</td>}
+                  {h.key === "tbl" /* 표 내용(JSON)은 비고에 온다 — 읽는 한 줄로 푼다(문제점 73번). 원문은 마우스를 올리면 */
+                    ? <td className="note" title={str(h.note)}>{tblNote(parseJson(h.note))}</td>
+                    : <td className="note">{str(h.note)}</td>}
                 </tr>
               ))}
               {hist && hist.length === 0 && <tr><td colSpan={5} className="muted">이력 없음</td></tr>}

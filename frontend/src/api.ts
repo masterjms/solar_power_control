@@ -615,6 +615,9 @@ export interface Alarm {
   closed_at: string | null;
   duration_sec: number;
   value: Record<string, unknown> | null;
+  /** 관리자가 확인한 시각·계정(문제점 81번) — 확인한 알람은 왼쪽 메뉴·탭 숫자에서 빠진다 */
+  acked_at?: string | null;
+  acked_by?: string | null;
   site: string | null;
   address: string | null;
   node_path: string | null;
@@ -851,7 +854,9 @@ export const api = {
   },
   pendingSearch: (suffix: string) => request<{ count: number; uuid: string | null }>(`/api/devices/pending-search?suffix=${encodeURIComponent(suffix)}`),
   login: (user: string, password: string, remember = true) => request<{ user: string }>("/api/auth/login", json("POST", { user, password, remember })),
-  logout: () => request<{ ok: boolean }>("/api/auth/logout", json("POST")),
+  /** idle = 무동작 자동 로그아웃(로그인 기록에 따로 남는다, 문제점 72번) */
+  logout: (idle = false) => request<{ ok: boolean }>(`/api/auth/logout${idle ? "?idle=true" : ""}`, json("POST")),
+  ackAlarm: (id: number) => request<Alarm>(`/api/alarms/${id}/ack`, json("POST")),
   uiConfig: () => request<UiConfig>("/api/ui-config"),
   serverSettings: () => request<ServerSettings>("/api/server-settings"),
   putServerSettings: (values: Record<string, number>) =>
@@ -910,11 +915,12 @@ export const api = {
     })}`),
 
   // S-24 알람
-  alarms: (p: { status?: "open" | "closed"; tab?: string; q?: string; page?: number; size?: number }) => {
+  alarms: (p: { status?: "open" | "closed"; tab?: string; q?: string; page?: number; size?: number; acked?: boolean }) => {
     const q = new URLSearchParams();
     if (p.status) q.set("status", p.status);
     if (p.tab) q.set("tab", p.tab);
     if (p.q) q.set("q", p.q);
+    if (p.acked !== undefined) q.set("acked", String(p.acked));
     if (p.page) q.set("page", String(p.page));
     if (p.size) q.set("size", String(p.size));
     return request<AlarmPage>(`/api/alarms?${q}`);

@@ -76,6 +76,10 @@ def password_problem(password: str) -> str | None:
     return PASSWORD_RULE
 
 
+#: 로그인 기록에 같이 남는 로그아웃(직접 / 무동작 자동). 로그인 시도가 아니다.
+LOGOUT_REASONS = frozenset({"logout", "idle_logout"})
+
+
 def lock_until(rows: Iterable[tuple[dt.datetime, bool, str]], now: dt.datetime) -> dt.datetime | None:
     """로그인 기록(최신순 (시각, 성공, 이유)) → 잠김이면 풀리는 시각, 아니면 None.
     최근 LOCK_MINUTES 분 안의 '비밀번호 틀림'을 연속으로 센다 — 성공·잠금 해제(unlock)에서 멈추고,
@@ -83,6 +87,8 @@ def lock_until(rows: Iterable[tuple[dt.datetime, bool, str]], now: dt.datetime) 
     window = now - dt.timedelta(minutes=LOCK_MINUTES)
     fails: list[dt.datetime] = []
     for at, ok, reason in rows:
+        if reason in LOGOUT_REASONS:
+            continue  # 로그아웃 기록(문제점 72번)은 로그인 시도가 아니다 — 연속 실패를 끊지 않는다
         if at < window or ok or reason == "unlock":
             break
         if reason == "bad_password":

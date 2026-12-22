@@ -215,9 +215,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-export async function logout() {
+export async function logout(idle?: unknown) {
   try {
-    await api.logout();
+    await api.logout(idle === true);
   } finally {
     location.reload();
   }
@@ -303,7 +303,7 @@ export function useIdleLogout(minutes: number | undefined) {
       try { at = Math.max(at, Number(localStorage.getItem(IDLE_KEY) || 0)); } catch { /* 무시 */ }
       if (Date.now() - at > minutes * 60_000) {
         try { sessionStorage.setItem(IDLE_FLAG, String(minutes)); } catch { /* 무시 */ }
-        void logout();
+        void logout(true);
       }
     }, 20_000);
     return () => {

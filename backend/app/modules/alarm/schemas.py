@@ -25,6 +25,9 @@ class AlarmOut(BaseModel):
     #: 발생 ~ 해제(열림이면 지금).
     duration_sec: int
     value: dict[str, Any] | None
+    #: 관리자가 확인한 시각·계정(문제점 81번). 확인한 알람은 건수에서 빠진다.
+    acked_at: dt.datetime | None = None
+    acked_by: str | None = None
     site: str | None
     address: str | None
     node_path: str | None
@@ -36,7 +39,7 @@ class AlarmPage(BaseModel):
     total: int
     page: int
     size: int
-    #: 열린 알람 탭별 건수 {all, fault, comm, pending, config, local}
+    #: 열린 알람 중 **확인하지 않은 것**의 탭별 건수 {all, fault, comm, pending, config, local}
     counts: dict[str, int]
 
 

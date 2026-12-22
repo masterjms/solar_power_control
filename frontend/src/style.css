@@ -162,6 +162,7 @@ table.mini{width:100%; border-collapse:collapse; font-size:var(--f1)}
 .mini th{font-weight:400; color:var(--muted); text-align:left; height:28px; border-bottom:1px solid var(--line2); padding:0 var(--s2); white-space:nowrap}
 .mini td{height:28px; border-bottom:1px solid var(--line2); padding:0 var(--s2); white-space:nowrap}
 .mini td.wrap{white-space:normal; word-break:break-all}
+.mini td.note{white-space:normal; word-break:keep-all; overflow-wrap:anywhere; min-width:220px}
 .mini.dbt td:nth-child(2){white-space:normal}
 .mini td.n,.mini th.n{text-align:right}
 
@@ -469,3 +470,6 @@ a.btn:hover{text-decoration:none; border-color:var(--blue)}
 .lg-foot{position:fixed; bottom:16px; left:0; right:0; z-index:3; text-align:center; font-size:11px; color:rgba(226,234,246,.4); letter-spacing:.04em}
 @media (max-width:420px){ .lg-card{padding:32px 22px 22px} }
 @media (prefers-reduced-motion:reduce){ .lg-bg,.lg-card::before,.lg-btn::after,.lg-dot{animation:none} .lg-card{animation:none; opacity:1; transform:none} }
+/* 확인한 알람(문제점 81번) — 목록에는 남되 흐리게 */
+table.list tr.acked td{opacity:.6}
+table.list tr.acked td:last-child{opacity:1}

@@ -72,6 +72,7 @@ class LoginLog(Base):
     username: Mapped[str] = mapped_column(Text, nullable=False)
     ok: Mapped[bool] = mapped_column(Boolean, nullable=False)
     #: ok / bad_password / expired / disabled / locked(잠긴 동안 시도) / unlock(최고관리자가 잠금 해제·재설정)
+    #: / logout(직접 로그아웃) / idle_logout(무동작 자동 로그아웃) — 문제점 72번
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     ip: Mapped[str | None] = mapped_column(Text)
 

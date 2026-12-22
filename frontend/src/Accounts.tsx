@@ -16,7 +16,7 @@ const ROLE_OPTS: [Role, string, string][] = [
   ["super_admin", "최고관리자", "모든 기능(최대 3명)"],
 ];
 const REASON: Record<string, string> = { ok: "성공", bad_password: "비밀번호 틀림", expired: "기간 만료", disabled: "사용 중지",
-  locked: "잠긴 동안 시도", unlock: "잠금 해제(최고관리자)" };
+  locked: "잠긴 동안 시도", unlock: "잠금 해제(최고관리자)", logout: "로그아웃", idle_logout: "자동 로그아웃(사용 안 함)" };
 
 function fieldErrors(e: unknown): Record<string, string> {
   return e instanceof ApiErrorException ? ((e.err.detail as { fields?: Record<string, string> } | undefined)?.fields ?? {}) : {};

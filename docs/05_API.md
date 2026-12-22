@@ -482,3 +482,14 @@ OTA 를 받는 중(running)인 단말은 오프라인이어도 알람 "통신 �
 - 게스트 계정은 비밀번호 고정: 만들기·재설정 때 `must_change_password` false, 90일 만료 없음, `GET /api/me` 의 `can_change_password` false,
   `POST /api/accounts/me/password` 는 403 `GUEST_PASSWORD_FIXED`. 게스트를 관리자로 올리면 그때 변경을 요구한다.
 - 상단 "시험용 접속 계정 열림" 표시 삭제. 열림/닫힘은 서버 상태 화면 "공용 시험 계정"에서 본다.
+
+## 알람 확인·로그아웃 기록 (2026-12-22, 문제점 81·72번)
+- `POST /api/alarms/{id}/ack` → AlarmOut. 최고관리자·지역관리자(맡은 지역만 — 밖이면 404 `ALARM_NOT_FOUND`), 게스트 403.
+  이미 해제된 알람 409 `ALARM_CLOSED`. 이미 확인한 알람은 처음 확인한 사람·시각 그대로(200).
+- 확인한 알람은 **닫히지 않는다** — 목록에 "확인함 · 누가 · 언제"로 남고, `counts`(왼쪽 메뉴·탭 숫자)에서만 빠진다.
+  모든 관리자 공통. 원인이 풀리면 지금처럼 저절로 닫히고, 다시 생기면 새 알람(확인 안 됨)이다.
+- `GET /api/alarms` 추가: 항목에 `acked_at` `acked_by`, 쿼리 `acked=true|false`(대시보드 "조치 필요"는 `acked=false`),
+  열린 알람 정렬은 확인 안 한 것 먼저. `counts` = 열린 알람 중 확인 안 한 것.
+- `POST /api/auth/logout[?idle=true]` — login_log 에 `logout` / `idle_logout`(무동작 자동 로그아웃) 한 줄(시각·IP).
+  유효한 로그인 상태에서 한 것만 남는다. 브라우저를 닫거나 로그인 유지 기간이 끝난 것은 서버가 알 수 없어 기록이 없다.
+  로그아웃 줄은 연속 실패 잠금 계산에서 건너뛴다(`core/accounts.LOGOUT_REASONS`).

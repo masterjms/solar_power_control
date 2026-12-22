@@ -41,6 +41,9 @@ class Alarm(Base):
     last_seen_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     #: 해제 시각. NULL = 열림(또는 관찰).
     closed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    #: 관리자가 "확인"한 시각·계정(문제점 81번). 확인해도 닫히지 않는다 — 건수에서만 빠진다.
+    acked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    acked_by: Mapped[str | None] = mapped_column(Text)
     #: 마지막 값(er·cv·md·횟수 등).
     value: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[dt.datetime] = mapped_column(

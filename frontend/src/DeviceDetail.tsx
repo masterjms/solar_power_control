@@ -471,10 +471,10 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
         <div className="sec">
           <h4>설정</h4>
           <div className="grid2">
-            <Met l="보고 주기 (설정 / 단말)" v={`${dev.ti_effective} / ${str(dev.ti_device)}`} cls={dev.ti_device !== null && dev.ti_device !== dev.ti_effective ? "a" : ""} h="초" />
-            <Met l="접속 유지 주기 (설정 / 단말)" v={`${dev.ka_effective} / ${str(dev.ka_device)}`} cls={dev.ka_device !== null && dev.ka_device !== dev.ka_effective ? "a" : ""} h="초" />
+            <Met l="보고 주기 (설정 / 단말)" v={`${dev.ti_effective} / ${str(dev.ti_device)}`} cls={dev.ti_device !== null && dev.ti_device !== dev.ti_effective ? "a" : ""} />
+            <Met l="접속 유지 주기 (설정 / 단말)" v={`${dev.ka_effective} / ${str(dev.ka_device)}`} cls={dev.ka_device !== null && dev.ka_device !== dev.ka_effective ? "a" : ""} />
             <Met l="설정 반영" v={dev.config_pending ? "반영 대기" : dev.config_mismatch ? "단말과 다름" : "단말과 같음"} cls={dev.config_mismatch || dev.config_pending ? "w" : ""} />
-            <Met l="설정 보낸 시각" v={localTime(dev.config_sent_at)} h={`그룹 ${str(dev.grp)}`} />
+            <Met l="설정 보낸 시각" v={localTime(dev.config_sent_at)} />
           </div>
           <form onSubmit={submitConfig} onChange={() => (formTouched.current = true)} className="form2" style={{ marginTop: 12 }}>
             <label className="w2">통신 주기 설정

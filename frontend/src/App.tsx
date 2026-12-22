@@ -207,7 +207,7 @@ export default function App() {
         {page === "group" && <GroupControl role={me?.role ?? null} counts={counts} tick={tick} onSelect={setSelected} />}
         {page === "regions" && <Regions role={me?.role ?? null} health={health} tick={tick} onSelect={setSelected} />}
         {page === "config" && <DeviceConfig tick={tick} onSelect={setSelected} />}
-        {page === "alarms" && <Alarms tick={tick} onSelect={setSelected} />}
+        {page === "alarms" && <Alarms tick={tick} onSelect={setSelected} onChanged={refresh} />}
         {page === "schedule" && <Schedule tick={tick} onSelect={setSelected} />}
         {page === "ota" && <Ota tick={tick} onSelect={setSelected} />}
         {page === "profiles" && (

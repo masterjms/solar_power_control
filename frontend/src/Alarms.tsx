@@ -71,7 +71,18 @@ export function alarmRaw(a: Alarm): string {
   return "";
 }
 
-export default function Alarms({ tick, onSelect }: { tick: number; onSelect: (uuid: string) => void }) {
+export default function Alarms({ tick, onSelect, onChanged }: { tick: number; onSelect: (uuid: string) => void; onChanged?: () => void }) {
+  // 확인을 누르면 바로 다시 읽는다(문제점 81번) — 왼쪽 메뉴 숫자도 같이 줄도록 App 에 알린다
+  const [n, setN] = useState(0);
+  const ack = async (id: number) => {
+    try {
+      await api.ackAlarm(id);
+      setN((x) => x + 1);
+      onChanged?.();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  };
   const [tab, setTab] = useState<AlarmTab | "all">("all");
   const [status, setStatus] = useState<"open" | "closed">("open");
   const [text, setText] = useState("");
@@ -98,14 +109,14 @@ export default function Alarms({ tick, onSelect }: { tick: number; onSelect: (uu
       alive = false;
       clearInterval(id);
     };
-  }, [tab, status, q, page, size, tick]);
+  }, [tab, status, q, page, size, tick, n]);
 
   const rows = res?.items ?? [];
   const total = res?.total ?? 0;
   return (
     <div className="content">
       <Card title="알람" className="full"
-        meta={<span>서버가 30초마다 확인 · 해결되면 이력으로 넘어갑니다</span>}>
+        meta={<span>서버가 30초마다 확인 · 해결되면 이력으로 넘어갑니다 · [확인]을 누르면 숫자에서 빠집니다</span>}>
         <div className="tabs">
           {TABS.map((k) => (
             <button key={k} type="button" aria-pressed={tab === k} onClick={() => (setTab(k), setPage(1))}>
@@ -126,11 +137,11 @@ export default function Alarms({ tick, onSelect }: { tick: number; onSelect: (uu
         <div className="tw">
           <table className="list">
             <thead>
-              <tr><th>등급</th><th>항목</th><th>시설명</th><th>지역 · 주소</th><th>UUID</th><th>발생</th><th>지속</th>{status === "closed" && <th>해제</th>}<th>마지막 값</th></tr>
+              <tr><th>등급</th><th>항목</th><th>시설명</th><th>지역 · 주소</th><th>UUID</th><th>발생</th><th>지속</th>{status === "closed" && <th>해제</th>}<th>마지막 값</th><th>확인</th></tr>
             </thead>
             <tbody>
               {rows.map((a) => (
-                <tr key={a.id} data-click onClick={() => onSelect(a.uuid)} title="누르면 단말 상세">
+                <tr key={a.id} data-click onClick={() => onSelect(a.uuid)} title="누르면 단말 상세" className={status === "open" && a.acked_at ? "acked" : ""}>
                   <td><SeverityBadge s={a.severity} /></td>
                   <td><b>{a.label}</b>{a.tab && TAB_LABEL[a.tab] !== a.label ? <small className="muted"> {TAB_LABEL[a.tab]}</small> : null}</td>
                   <td>{a.site ?? <span className="muted">-</span>}</td>
@@ -140,9 +151,14 @@ export default function Alarms({ tick, onSelect }: { tick: number; onSelect: (uu
                   <td>{durText(a.duration_sec)}</td>
                   {status === "closed" && <td title={a.closed_at ?? ""}>{localTime(a.closed_at)}</td>}
                   <td title={alarmRaw(a) || undefined}>{alarmValue(a)}</td>
+                  <td onClick={(e) => e.stopPropagation()} style={{ cursor: "default" }}>
+                    {a.acked_at
+                      ? <small className="muted" title={localTime(a.acked_at)}>확인함 · {a.acked_by ?? "-"} · {relTime(a.acked_at)}</small>
+                      : status === "open" ? <button type="button" className="btn sm" onClick={() => ack(a.id)} title="확인하면 왼쪽 메뉴·탭의 숫자에서 빠집니다. 원인이 풀리면 지금처럼 저절로 해제됩니다">확인</button> : null}
+                  </td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={status === "closed" ? 9 : 8} className="empty">{res ? (status === "open" ? "열린 알람이 없습니다." : "이력이 없습니다.") : "불러오는 중…"}</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={status === "closed" ? 10 : 9} className="empty">{res ? (status === "open" ? "열린 알람이 없습니다." : "이력이 없습니다.") : "불러오는 중…"}</td></tr>}
             </tbody>
           </table>
         </div>
