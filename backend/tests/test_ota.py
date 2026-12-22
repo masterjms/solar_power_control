@@ -48,7 +48,7 @@ def test_url_rules() -> None:
 
 def test_start_payload_no_escaped_slash_and_order() -> None:
     p = orl.start_payload(job_id=7, url=f"https://enerz.co.kr/ota/7/{UUID}/abc", size=181816,
-                          sha256="AB" * 32)
+                          sha256="AB" * 32, pkg_version=1)
     raw = encode(p).decode()
     assert "\\/" not in raw  # JSON 에서 / 를 \/ 로 이스케이프하지 않는다(§24.3)
     assert list(p) == ["type", "job_id", "pkg_version", "url", "size", "sha256", "chunk"]
@@ -109,3 +109,24 @@ def test_window() -> None:
     assert not ota_window_open(kst(16), 10, 16) and not ota_window_open(kst(9), 10, 16)
     assert ota_window_open(kst(23), 22, 4) and ota_window_open(kst(3), 22, 4) and not ota_window_open(kst(12), 22, 4)
     assert ota_window_open(kst(3), 0, 0)  # 같으면 하루 종일
+
+
+# ── OTA 2차(문제점 79번): pkg = 펌웨어 원본, pkg_version 2, chunk 없음 ──────────
+def test_make_pkg_v2_is_raw_bin() -> None:
+    fw = bytes(range(256)) * 249 + b"\x00" * 96          # 63,840 바이트(지금 펌웨어 크기)
+    pkg = orl.make_pkg_v2(fw)
+    assert pkg.version == 2 and pkg.size == len(fw) == 63840
+    assert pkg.sha256 == hashlib.sha256(fw).hexdigest()   # .bin 의 해시(base64 의 해시가 아니다)
+    assert orl.pkg_bytes(pkg.data, 2) == fw               # 내려줄 때는 원본 그대로
+    v1 = orl.make_pkg(fw)
+    assert v1.version == 1 and orl.pkg_bytes(v1.data, 1) == v1.data.encode() and v1.sha256 != pkg.sha256
+    for bad in (b"", b"\x01" * (orl.FW_MAX + 1), b'{"json": 1}'):
+        with pytest.raises(orl.PackageInvalid):
+            orl.make_pkg_v2(bad)
+
+
+def test_start_payload_v2_has_no_chunk() -> None:
+    p = orl.start_payload(job_id=9, url=f"https://enerz.co.kr/ota/9/{UUID}/abc", size=63840, sha256="CD" * 32)
+    assert list(p) == ["type", "job_id", "pkg_version", "url", "size", "sha256"]
+    assert p["pkg_version"] == 2 and p["sha256"] == "cd" * 32
+    assert "\\/" not in encode(p).decode()

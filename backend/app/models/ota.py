@@ -54,11 +54,14 @@ class OtaPackage(Base):
     note: Mapped[str | None] = mapped_column(Text)
     #: 펌웨어(bin) 바이트 수 — 160KB 한도.
     fw_size: Mapped[int] = mapped_column(Integer, nullable=False)
-    #: pkg(base64 한 줄) 글자 수 = OTA_START.size.
+    #: pkg 형식 = OTA_START.pkg_version. 1 = base64 한 줄(1차), 2 = 펌웨어 원본(문제점 79번).
+    pkg_version: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
+    #: OTA_START.size — 1차: base64 글자 수, 2차: .bin 바이트 수.
     size: Mapped[int] = mapped_column(Integer, nullable=False)
-    #: pkg SHA-256 64자리 소문자 hex = OTA_START.sha256. 단말이 위조를 막는 유일한 수단(§24.5).
+    #: OTA_START.sha256(소문자 hex 64) — 1차: base64 글자의 해시, 2차: .bin 의 해시.
+    #: 단말이 위조를 막는 유일한 수단(§24.5).
     sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
-    #: pkg 본문(base64, ASCII).
+    #: 본문 — 형식과 무관하게 base64 글자. 2차는 내려줄 때 풀어서 원본을 준다(ota_rules.pkg_bytes).
     data: Mapped[str] = mapped_column(Text, nullable=False, deferred=True)
     created_by: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[dt.datetime] = mapped_column(
@@ -76,6 +79,7 @@ class OtaJob(Base):
     #: 보낼 때의 파일 정보(파일을 지워도 기록은 남는다).
     filename: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[str | None] = mapped_column(Text)
+    pkg_version: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
     size: Mapped[int] = mapped_column(Integer, nullable=False)
     sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
     #: device(단말 하나) / node(법정동 하나) / retry(앞 작업의 실패·응답 없음 단말)

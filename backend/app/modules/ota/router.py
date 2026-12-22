@@ -2,7 +2,7 @@
 
   GET    /api/ota/overview                 진행 설정·지금 시간대·열린 항목 수
   GET    /api/ota/packages                 올린 펌웨어 목록
-  POST   /api/ota/packages                 multipart file(.bin) + version + note → pkg(base64 한 줄)·sha256 계산
+  POST   /api/ota/packages                 multipart file(.bin) + version + note → 원본 그대로 저장·sha256 계산(2차 형식)
   DELETE /api/ota/packages/{id}            진행 중인 작업이 쓰면 409
   GET    /api/ota/devices?node_id=|uuid=   대상 고르기용 단말 목록(펌웨어·온라인·마지막 OTA)
   POST   /api/ota/jobs                     {package_id, kind: device|node, id}
@@ -62,7 +62,7 @@ def _runner(request: Request) -> OtaRunner | None:
 
 def _pkg_out(p: OtaPackage, used: int = 0, done: int = 0) -> dict[str, Any]:
     return {"id": p.id, "filename": p.filename, "version": p.version, "note": p.note,
-            "fw_size": p.fw_size, "size": p.size, "sha256": p.sha256, "created_by": p.created_by,
+            "fw_size": p.fw_size, "pkg_version": p.pkg_version, "size": p.size, "sha256": p.sha256, "created_by": p.created_by,
             "created_at": p.created_at, "jobs": used, "done": done}
 
 
@@ -75,7 +75,7 @@ async def overview(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     open_counts = {s: 0 for s in orl.OPEN} | {s: int(n) for s, n in rows}
     return {"parallel": runtime_settings.get("ota_parallel"), "hour_start": start_h, "hour_end": end_h,
             "window_open": ota_window_open(now, start_h, end_h), "open": open_counts,
-            "base_url": settings.ota_base_url, "chunk": orl.CHUNK, "fw_max": orl.FW_MAX}
+            "base_url": settings.ota_base_url, "pkg_version": orl.PKG_VERSION, "fw_max": orl.FW_MAX}
 
 
 # ── 펌웨어 ─────────────────────────────────────────────────────────────
@@ -93,10 +93,10 @@ async def list_packages(db: AsyncSession = Depends(get_db)) -> list[dict[str, An
 async def upload_package(file: UploadFile = File(...), version: str = Form(""), note: str = Form(""),
                          me: Principal = Depends(current_user),
                          db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    """펌웨어 bin 을 받아 pkg(base64 한 줄)로 바꿔 저장한다. sha256·size 는 pkg 기준(사양서 §24.2)."""
+    """펌웨어 bin 을 원본 그대로 pkg 로 저장한다(2차 형식, 문제점 79번). size·sha256 은 .bin 기준."""
     fw = await file.read(orl.FW_MAX + 1)
     try:
-        pkg = orl.make_pkg(fw)
+        pkg = orl.make_pkg_v2(fw)
     except orl.PackageInvalid as e:
         raise ValidationFailed(str(e), code="OTA_FILE_INVALID", detail={"fields": {"file": str(e)}}) from e
     same = await db.scalar(select(OtaPackage).where(OtaPackage.sha256 == pkg.sha256))
@@ -104,7 +104,8 @@ async def upload_package(file: UploadFile = File(...), version: str = Form(""), 
         raise Conflict(f"같은 파일이 이미 있습니다(#{same.id} {same.filename}).", code="OTA_FILE_EXISTS",
                        detail={"id": same.id})
     p = OtaPackage(filename=(file.filename or "firmware.bin")[:120], version=version.strip()[:40] or None,
-                   note=note.strip()[:200] or None, fw_size=len(fw), size=pkg.size, sha256=pkg.sha256,
+                   note=note.strip()[:200] or None, fw_size=len(fw), pkg_version=pkg.version,
+                   size=pkg.size, sha256=pkg.sha256,
                    data=pkg.data, created_by=me.user)
     db.add(p)
     await db.flush()
@@ -170,7 +171,8 @@ async def _create_job(db: AsyncSession, pkg: OtaPackage, *, kind: str, scope_id:
     if not targets:
         raise Conflict("보낼 단말이 없습니다" + (" — 모두 이미 OTA 대기·진행 중" if busy else " — 운영(승인) 단말 없음"),
                        code="OTA_NO_TARGETS", detail={"busy": sorted(busy)})
-    job = OtaJob(package_id=pkg.id, filename=pkg.filename, version=pkg.version, size=pkg.size,
+    job = OtaJob(package_id=pkg.id, filename=pkg.filename, version=pkg.version,
+                 pkg_version=pkg.pkg_version, size=pkg.size,
                  sha256=pkg.sha256, scope_kind=kind, scope_id=scope_id, scope_label=label,
                  total=len(targets), created_by=me.user)
     db.add(job)
@@ -199,6 +201,10 @@ async def create_job(body: JobIn, request: Request, me: Principal = Depends(curr
             raise DeviceNotFound(detail={"uuid": uuid})
         if d.state != DeviceState.ACTIVE.value:
             raise Conflict("운영(승인) 단말에만 보낼 수 있습니다.", code="OTA_NOT_ACTIVE")
+        # 단말 하나에 보내기는 온라인일 때만(문제점 61번 3항 — 화면 버튼도 꺼져 있다).
+        # 법정동 전체 보내기의 오프라인 단말은 대기로 남았다가 접속하면 시작한다.
+        if not await db.scalar(select(presence.online_clause(_now())).where(Device.uuid == uuid)):
+            raise Conflict("오프라인 단말입니다 — 다시 접속한 뒤 보내세요.", code="OTA_OFFLINE")
         label = f"{d.site} ({uuid[-6:]})" if d.site else uuid
         out = await _create_job(db, pkg, kind="device", scope_id=uuid, label=label, uuids=[uuid], me=me)
     else:
@@ -235,7 +241,7 @@ async def _job_counts(db: AsyncSession, ids: list[int]) -> dict[int, dict[str, i
 
 def _job_out(j: OtaJob, c: dict[str, int]) -> dict[str, Any]:
     return {"id": j.id, "package_id": j.package_id, "filename": j.filename, "version": j.version,
-            "size": j.size, "sha256": j.sha256, "scope_kind": j.scope_kind, "scope_label": j.scope_label,
+            "pkg_version": j.pkg_version, "size": j.size, "sha256": j.sha256, "scope_kind": j.scope_kind, "scope_label": j.scope_label,
             "total": j.total, "created_by": j.created_by, "created_at": j.created_at,
             "finished_at": j.finished_at, "cancelled_at": j.cancelled_at, "counts": c}
 

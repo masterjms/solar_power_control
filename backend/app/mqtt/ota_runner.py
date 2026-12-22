@@ -139,7 +139,13 @@ class OtaRunner:
         return stats
 
     async def _send(self, item_id: int, now: dt.datetime, *, first: bool) -> bool:
-        """OTA_START 하나(처음 또는 다시). 발행 실패(브로커 끊김)는 그대로 두고 다음 틱에."""
+        """OTA_START 하나(처음 또는 다시). 발행 실패(브로커 끊김)는 되돌려 두고 다음 틱에.
+
+        순서가 중요하다(2026-12-22): **주소(token)와 상태 "보냄"을 먼저 커밋한 뒤에 발행한다.**
+        발행을 먼저 하면 단말이 명령을 받자마자 파일을 요청했을 때 다운로드 쪽이 아직 커밋 전의 항목을 보고
+        "주소 틀림"(404)으로 거절한다 — 로컬 가짜 단말(0.04초 만에 요청)에서 실제로 났다. 2차 형식 단말은
+        전체 GET 한 번이라 예전보다 빨리 요청한다.
+        """
         if self._publisher is None:
             return False
         async with session_scope() as db:
@@ -149,6 +155,7 @@ class OtaRunner:
             job = await db.get(OtaJob, it.job_id)
             if job is None:
                 return False
+            before = (it.status, it.attempts, it.sent_at, it.token, it.first_sent_at)
             if it.token is None:
                 it.token = orl.new_token()
                 it.first_sent_at = now
@@ -159,24 +166,34 @@ class OtaRunner:
                 await close_finished_jobs(db, [it.job_id], now)
                 log.error("OTA #%d 주소 오류: %s", it.id, e)
                 return False
-            payload = orl.start_payload(job_id=it.id, url=url, size=job.size, sha256=job.sha256)
-            try:
-                await self._publisher.publish_ota_start(uuid=it.uuid, payload=payload)
-            except Exception as e:  # noqa: BLE001 — 브로커 끊김 등. 다음 틱에 다시.
-                log.warning("OTA #%d %s 보내기 실패(%s) — 다음 틱에 다시", it.id, it.uuid, e)
-                return False
+            payload = orl.start_payload(job_id=it.id, url=url, size=job.size, sha256=job.sha256,
+                                        pkg_version=job.pkg_version)
             if first:
                 it.fw_before = await db.scalar(select(Device.fw).where(Device.uuid == it.uuid))
             it.status = "sending"
             it.attempts += 1
             it.sent_at = now
             it.updated_at = now
+            uuid, job_id, attempts = it.uuid, it.job_id, it.attempts
+        # ── 여기서 커밋됨. 이제 단말이 바로 받아 가도 된다. ──
+        try:
+            await self._publisher.publish_ota_start(uuid=uuid, payload=payload)
+        except Exception as e:  # noqa: BLE001 — 브로커 끊김 등. 되돌리고 다음 틱에 다시.
+            log.warning("OTA #%d %s 보내기 실패(%s) — 다음 틱에 다시", item_id, uuid, e)
+            async with session_scope() as db:
+                it = await db.get(OtaItem, item_id, with_for_update=True)
+                # 그 사이 단말 응답으로 바뀌었으면(있을 수 없지만) 건드리지 않는다.
+                if it is not None and it.status == "sending" and it.attempts == attempts:
+                    it.status, it.attempts, it.sent_at, it.token, it.first_sent_at = before
+                    it.updated_at = now
+            return False
+        async with session_scope() as db:
             # 주소의 token 은 이력에 남기지 않는다(이력은 화면에서 누구나 본다).
             shown = {**payload, "url": url.rsplit("/", 1)[0] + "/…"}
             await db.execute(pg_insert(DeviceEvent).values(
-                uuid=it.uuid, kind=EventKind.OTA_START.value, received_at=now, dedup_key=None,
-                payload={**shown, "attempt": it.attempts, "by": f"ota#{it.job_id}"}))
-        log.info("OTA #%d %s → OTA_START (%d회째)", item_id, it.uuid, it.attempts)
+                uuid=uuid, kind=EventKind.OTA_START.value, received_at=now, dedup_key=None,
+                payload={**shown, "attempt": attempts, "by": f"ota#{job_id}"}))
+        log.info("OTA #%d %s → OTA_START (%d회째)", item_id, uuid, attempts)
         return True
 
 

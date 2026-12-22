@@ -33,6 +33,7 @@ from app.core.config_rules import (
     should_send_config,
 )
 from app.core.region_tree import Tree, group_id
+from app.core.reinstall import clear_install
 from app.errors import (
     DeviceNotFound,
     InvalidStateTransition,
@@ -428,6 +429,13 @@ async def set_state(
         # 주소 없는 단말은 두지 않는다(§3.10.4) — 그룹 명령을 영영 못 받는다.
         raise NodeRequired(detail={"uuid": uuid})
     now = _now()
+    if old == DeviceState.RETIRED.value:
+        # 폐기했던 단말을 화면에서 승인 대기로 되돌릴 때도 옛 설치 정보를 비운다(문제점 63·78번).
+        # 이번 요청에 실린 지역·시설명은 비운 뒤에 다시 넣는다.
+        await clear_install(db, uuid)
+        await db.refresh(device)
+        if "node_id" in patch.model_fields_set:
+            await _assign_node(db, device, patch.node_id)
     device.state = patch.state
     device.state_changed_at = now
     device.state_reason = patch.reason

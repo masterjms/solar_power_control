@@ -5,6 +5,11 @@ DB·MQTT 를 모르는 순수 함수라 시험이 직접 부른다(tests/test_ot
 흐름(§24.1): 서버 OTA_START → 단말 OTA_ACK START → 단말이 MQTT 를 끊고 HTTPS 로 pkg 를 3,840 바이트씩(Range)
 받음 → 재부팅·맞바꾸기 → 새 펌웨어가 접속해 OTA_ACK DONE. 확정 전 실패면 이전 펌웨어가 접속해 ROLLBACK.
 한 대의 끝 = DONE·ROLLBACK·오류 OTA_ACK(재접속만으로 끝이 아니다, §24.5).
+
+OTA 2차(문제점 79번, 2026-10-26): 단말이 모뎀 파일 방식으로 바뀌어 pkg = 펌웨어 원본(.bin) 그대로다.
+  pkg_version 2, size = .bin 바이트 수, sha256 = .bin 의 SHA-256, chunk 없음, Range 없는 전체 GET 한 번.
+  새로 올리는 파일은 전부 2차 형식이다. 1차 형식(base64 한 줄, pkg_version 1)으로 이미 올려 둔 파일은
+  그 형식 그대로 보낸다(옛 펌웨어용) — 새 펌웨어에는 파일을 다시 올려서 보낸다.
 """
 
 from __future__ import annotations
@@ -54,27 +59,53 @@ class PackageInvalid(ValueError):
     pass
 
 
+#: 새로 올리는 파일의 pkg 형식(문제점 79번).
+PKG_VERSION = 2
+
+
 @dataclass(frozen=True)
 class Pkg:
+    #: DB 에 두는 본문 — 형식과 무관하게 base64 글자(text 칸). 2차 형식은 내려줄 때 풀어서 원본을 준다.
     data: str
+    #: OTA_START.size — 1차: base64 글자 수, 2차: .bin 바이트 수.
     size: int
+    #: OTA_START.sha256 — 1차: base64 글자의 해시, 2차: .bin 의 해시.
     sha256: str
+    version: int = PKG_VERSION
 
 
-def make_pkg(fw: bytes) -> Pkg:
-    """펌웨어 bin → pkg(표준 base64, `=` 채움, 줄바꿈 없는 한 줄). sha256 은 pkg 글자 기준(§24.2).
-
-    `sha256` 은 반드시 서버가 pkg 에서 계산한다 — 단말이 인증서를 검증하지 못하므로 이것이 위조를 막는다(§24.5)."""
+def check_firmware(fw: bytes) -> None:
     if not fw:
         raise PackageInvalid("빈 파일입니다")
     if len(fw) > FW_MAX:
         raise PackageInvalid(f"펌웨어가 {len(fw):,} 바이트입니다 — 단말 한도 {FW_MAX:,} 바이트(160KB)")
     if fw[:1] in (b"{", b"<") or fw[:4] == b"PK\x03\x04":
         raise PackageInvalid("펌웨어(.bin)가 아닌 것 같습니다 — 빌드 결과 SolarLTE.bin 을 올리세요")
+
+
+def make_pkg_v2(fw: bytes) -> Pkg:
+    """펌웨어 bin → 2차 pkg(원본 그대로). size·sha256 은 .bin 기준(문제점 79번).
+
+    `sha256` 은 반드시 서버가 계산한다 — 단말이 인증서를 검증하지 못하므로 이것이 위조를 막는다(§24.5)."""
+    check_firmware(fw)
+    return Pkg(data=base64.b64encode(fw).decode("ascii"), size=len(fw),
+               sha256=hashlib.sha256(fw).hexdigest(), version=2)
+
+
+def pkg_bytes(data: str, version: int) -> bytes:
+    """DB 본문 → 단말에 내려줄 바이트. 1차는 base64 글자 그대로, 2차는 풀어서 원본."""
+    return data.encode("ascii") if version == 1 else base64.b64decode(data)
+
+
+def make_pkg(fw: bytes) -> Pkg:
+    """(1차 형식, 옛 펌웨어용 — 새 올리기는 make_pkg_v2) 펌웨어 bin → pkg(표준 base64 한 줄).
+    sha256 은 pkg 글자 기준(§24.2)."""
+    check_firmware(fw)
     data = base64.b64encode(fw).decode("ascii")
     if len(data) > PKG_MAX or len(data) % 4:
         raise PackageInvalid("pkg 크기가 범위를 벗어났습니다")
-    return Pkg(data=data, size=len(data), sha256=hashlib.sha256(data.encode("ascii")).hexdigest())
+    return Pkg(data=data, size=len(data), sha256=hashlib.sha256(data.encode("ascii")).hexdigest(),
+               version=1)
 
 
 def new_token() -> str:
@@ -96,10 +127,15 @@ def url_for(base: str, item_id: int, uuid: str, token: str) -> str:
     return url
 
 
-def start_payload(*, job_id: int, url: str, size: int, sha256: str) -> dict[str, object]:
-    """OTA_START(§24.3). 키 순서 고정. 개별 topic 만(그룹·전체로 오면 단말이 버린다)."""
-    return {"type": "OTA_START", "job_id": job_id, "pkg_version": 1, "url": url,
-            "size": size, "sha256": sha256.lower(), "chunk": CHUNK}
+def start_payload(*, job_id: int, url: str, size: int, sha256: str,
+                  pkg_version: int = PKG_VERSION) -> dict[str, object]:
+    """OTA_START(§24.3). 키 순서 고정. 개별 topic 만(그룹·전체로 오면 단말이 버린다).
+    2차 형식은 chunk 를 싣지 않는다(단말이 쓰지 않음, 문제점 79번)."""
+    payload: dict[str, object] = {"type": "OTA_START", "job_id": job_id, "pkg_version": pkg_version,
+                                  "url": url, "size": size, "sha256": sha256.lower()}
+    if pkg_version == 1:
+        payload["chunk"] = CHUNK
+    return payload
 
 
 def url_valid(first_sent_at: dt.datetime | None, now: dt.datetime) -> bool:

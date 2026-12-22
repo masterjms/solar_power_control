@@ -62,6 +62,7 @@ from app.core.command_rules import channels_after_ok, override_level_for
 from app.core.effective import effective_ka_sql, effective_ti_sql
 from app.core.metrics import metrics
 from app.core.override import apply_channels
+from app.core.reinstall import clear_install
 from app.db import session_scope
 from app.models.command import Command, CommandAck, CommandTarget
 from app.models.device import Device
@@ -312,10 +313,14 @@ class Dispatcher:
             )
             await _insert_event(
                 db, uuid=uuid, kind=EventKind.STATE_CHANGE, key=None, received_at=now,
-                payload={"from": state, "to": DeviceState.PENDING.value, "by": "register"},
+                payload={"from": state, "to": DeviceState.PENDING.value, "by": "register",
+                         "cleared": {"site": site, "grp": grp}},
             )
-            log.info("RETIRED 단말 재등록 → PENDING: %s", uuid)
-            state, state_reason = DeviceState.PENDING.value, None
+            # 옛 설치 정보(시설명·지역 등)를 비운다 — 남아 있으면 다른 지역의 지역관리자가 이 단말을
+            # 뒤 6자리로 찾지 못한다(문제점 63·78번, core/reinstall).
+            await clear_install(db, uuid)
+            log.info("RETIRED 단말 재등록 → PENDING, 설치 정보 비움: %s (옛 시설명 %s, 그룹 %s)", uuid, site, grp)
+            state, state_reason, site, grp = DeviceState.PENDING.value, None, None, None
 
         if self._config_sync is None:
             return

@@ -461,3 +461,14 @@ API 는 그대로 401 `{code: LOGIN_FAILED, message}`. 화면은 `api.userMessag
 `ota_parallel`(동시 진행 대수 1~50, 기본 10) · `ota_hour_start`(0~23, 기본 10) · `ota_hour_end`(0~23, 기본 16, 같으면 하루 종일).
 시간대 밖에는 새 단말을 시작하지 않는다(이미 시작한 것은 끝까지). 오프라인 단말은 대기로 남았다가 접속하면 시작.
 OTA 를 받는 중(running)인 단말은 오프라인이어도 알람 "통신 두절"을 올리지 않는다.
+
+## OTA 2차 · 폐기 단말 재등록 (2026-12-22, 문제점 79·61·63·66·78번)
+- **pkg 형식 2(펌웨어 원본)**: `POST /api/ota/packages` 는 `.bin` 을 그대로 저장한다. `pkg_version` 2, `size` = .bin 바이트 수,
+  `sha256` = .bin 의 SHA-256. `OTA_START` 에 `chunk` 를 싣지 않는다. 다운로드는 Range 없는 전체 GET 에 200 + `Content-Length`
+  (`application/octet-stream`), Range 도 그대로 받는다. 응답의 `packages[].pkg_version`·`jobs[].pkg_version`, `overview.pkg_version`(= 2, `chunk` 는 뺌).
+- 1차 형식(base64, `pkg_version` 1)으로 올려 둔 파일은 그 형식 그대로 보낸다(화면에 "옛 형식") — 새 펌웨어에는 파일을 다시 올린다.
+- `POST /api/ota/jobs` kind=device: 오프라인이면 409 `OTA_OFFLINE`(법정동 보내기의 오프라인 단말은 지금처럼 대기).
+- 보내는 순서: 다운로드 주소·상태 "보냄"을 **먼저 커밋한 뒤** OTA_START 를 발행한다(단말이 받자마자 요청해도 404 가 나지 않게).
+- **폐기 → 재등록**: 폐기(RETIRED)한 단말은 시설명·지역을 그대로 둔다(기록). 다시 접속해 승인 대기로 돌아오거나 화면에서 승인 대기로 되돌리면
+  설치 정보(시설명·주소·좌표·지역·그룹·통신 주기 개별값·통신 주기 설정·원격 조작 표시, 단말 예외 스케줄, 적용 스케줄 기록)를 비운다.
+  REGISTER_ACK 는 `site` `grp` 빈 값. STATE_CHANGE 이력 payload 에 `cleared:{site, grp}`. 지역관리자의 `GET /api/devices/pending-search` 로 찾을 수 있다.

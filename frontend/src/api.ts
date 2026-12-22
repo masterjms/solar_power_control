@@ -1017,7 +1017,8 @@ export interface OtaOverview {
   window_open: boolean;
   open: { waiting: number; sending: number; running: number };
   base_url: string;
-  chunk: number;
+  /** 새로 올리는 파일의 형식(2 = 펌웨어 원본, 문제점 79번) */
+  pkg_version: number;
   fw_max: number;
 }
 export interface OtaPackage {
@@ -1026,7 +1027,9 @@ export interface OtaPackage {
   version: string | null;
   note: string | null;
   fw_size: number;
-  /** pkg(base64 한 줄) 글자 수 = OTA_START.size */
+  /** 1 = base64 한 줄(옛 형식), 2 = 펌웨어 원본 */
+  pkg_version: number;
+  /** OTA_START.size — 옛 형식은 base64 글자 수, 원본은 바이트 수 */
   size: number;
   sha256: string;
   created_by: string | null;
