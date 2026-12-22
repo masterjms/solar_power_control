@@ -41,7 +41,7 @@ def judge(last_sq: int | None, sq: int) -> SqVerdict:
     if sq == last_sq + 1:
         return SqVerdict()
     if sq == last_sq:
-        # status 는 QoS0 이라 브로커 재전송은 없지만 단말이 같은 값을 두 번 보낼 수는 있다.
+        # 같은 sq·ts 재전송(QoS 1, 문제점 82번)은 telemetry_buffer 가 먼저 거른다. 여기 오는 것은 ts 가 다른 같은 sq.
         return SqVerdict(duplicate=True)
     if sq > last_sq:
         gap = sq - last_sq - 1

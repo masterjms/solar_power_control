@@ -28,6 +28,13 @@
        (현장에서 저장함, UI_항목_명세 8.5). device 조인 UPDATE 한 문장 — 이 묶음 uuid 만 본다.
        ACK/SETTINGS 가 기준을 갱신한 **뒤에** 받은 TM 만 비교한다(그 전 TM 은 옛 ss 가 정상).
 
+중복 보고(문제점 82번, 단말 1.4.7 부터 상태 보고 QoS 1):
+    QoS 1 은 모뎀이 PUBACK 을 못 받으면 같은 보고를 다시 보낸다. 같은 단말에서 sq·ts 가 같은 보고는
+    flush 첫 단계에서 버린다(_drop_duplicates). 이력 행·하루 요약이 두 번 세지지 않고, 다음 보고보다
+    늦게 도착한 재전송이 "sq 되돌아감 = 재부팅"으로 잘못 세지지도 않는다. telemetry 는 월 파티션이라
+    (uuid, sq, ts) 유일 키를 DB 에 걸 수 없다(파티션 키 received_at 이 키에 들어가야 함) — 그래서
+    단말별 최근 16개를 메모리에 두고, 기동 때 device.last_telemetry 로 첫 1개를 채운다.
+
 원격 OK·유지시간 끝·현장 시작 뒤 2초에 오는 추가 TM(§3.10.8)은 주기 TM 과 같다 — sq 가 이어지므로
 유실·재부팅으로 보지 않고, 주기보다 이르다고 따로 판정하는 곳도 없다.
 
@@ -48,6 +55,7 @@ import contextlib
 import datetime as dt
 import logging
 import time
+from collections import deque
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select, update
@@ -99,6 +107,19 @@ def _int(value: Any) -> int | None:
         except ValueError:
             return None
     return None
+
+
+#: 단말별로 기억하는 최근 보고 (sq, ts) 수. 재전송은 보통 바로 다음 보고 전후로 오므로 넉넉하다.
+RECENT_KEYS = 16
+
+
+def duplicate_key(payload: dict[str, Any]) -> tuple[int, str] | None:
+    """중복 판정 키 (sq, ts). 둘 중 하나라도 없으면 None — 판정하지 않고 받는다(옛 펌웨어·시험 도구)."""
+    sq = _int(payload.get("sq"))
+    ts = payload.get("ts")
+    if sq is None or ts is None:
+        return None
+    return sq, str(ts)
 
 
 def telemetry_row(uuid: str, payload: dict[str, Any], received_at: dt.datetime) -> dict[str, Any]:
@@ -205,6 +226,8 @@ class TelemetryBuffer:
         self._rows: list[tuple[str, dict[str, Any], dt.datetime]] = []
         #: uuid → 마지막 last_sq. 기동 시 warm() 으로 채운다.
         self._last_sq: dict[str, int] = {}
+        #: uuid → 최근 받은 (sq, ts) — QoS 1 재전송 거르기(문제점 82번).
+        self._recent: dict[str, deque[tuple[int, str]]] = {}
         self._wake = asyncio.Event()
         self._task: asyncio.Task | None = None
         self._stopping = False
@@ -237,6 +260,15 @@ class TelemetryBuffer:
             select(Device.uuid, Device.last_sq).where(Device.last_sq.is_not(None))
         )
         self._last_sq = {uuid: int(last_sq) for uuid, last_sq in rows}
+        # 재기동 직후 들어오는 마지막 보고의 재전송도 거르도록 단말별 마지막 보고 키 1개를 넣어 둔다.
+        recent: dict[str, deque[tuple[int, str]]] = {}
+        for uuid, tm in await db.execute(
+            select(Device.uuid, Device.last_telemetry).where(Device.last_telemetry.is_not(None))
+        ):
+            key = duplicate_key(tm) if isinstance(tm, dict) else None
+            if key is not None:
+                recent[uuid] = deque([key], maxlen=RECENT_KEYS)
+        self._recent = recent
         return len(self._last_sq)
 
     async def start(self) -> None:
@@ -270,6 +302,24 @@ class TelemetryBuffer:
                 log.exception("telemetry flush 실패")
 
     # ── 판정 (순수, DB 없음) ────────────────────────────────────────────
+    def _drop_duplicates(
+        self, batch: list[tuple[str, dict[str, Any], dt.datetime]]
+    ) -> list[tuple[str, dict[str, Any], dt.datetime]]:
+        """같은 단말의 sq·ts 가 같은 보고(QoS 1 재전송)를 뺀다. 남긴 것은 도착 순서 그대로."""
+        kept: list[tuple[str, dict[str, Any], dt.datetime]] = []
+        for row in batch:
+            key = duplicate_key(row[1])
+            if key is not None:
+                seen = self._recent.get(row[0])
+                if seen is None:
+                    seen = self._recent[row[0]] = deque(maxlen=RECENT_KEYS)
+                if key in seen:
+                    metrics.telemetry_duplicate += 1
+                    continue
+                seen.append(key)
+            kept.append(row)
+        return kept
+
     def _judge_batch(
         self, batch: list[tuple[str, dict[str, Any], dt.datetime]]
     ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
@@ -313,6 +363,9 @@ class TelemetryBuffer:
         batch = self._rows
         self._rows = []
         started = time.perf_counter()
+        batch = self._drop_duplicates(batch)
+        if not batch:
+            return 0
 
         latest, events = self._judge_batch(batch)
         history = [telemetry_row(uuid, payload, at) for uuid, payload, at in batch]

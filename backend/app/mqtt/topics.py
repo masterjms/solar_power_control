@@ -4,7 +4,7 @@
 디버깅이 매우 어렵기 때문이다.
 
     iotlight/device/<uuid>/register   D→S  단말 기본정보      QoS1
-    iotlight/device/<uuid>/status     D→S  Telemetry(TM)     QoS0 (서버는 QoS1 로 구독)
+    iotlight/device/<uuid>/status     D→S  Telemetry(TM)     QoS0, 단말 1.4.7 부터 QoS1 (서버는 QoS1 로 구독)
     iotlight/device/<uuid>/result     D→S  PONG/CONFIG_ACK/CMD_ACK  QoS1
     iotlight/device/<uuid>/event      D→S  LWT / EV          QoS1
     iotlight/device/<uuid>/cmd        S→D  PING/CMD/SCH/OTA  QoS1  retain=False (절대)
@@ -65,8 +65,8 @@ def device_event(uuid: str) -> str:
     return f"{ROOT}/device/{uuid}/event"
 
 
-#: 백엔드가 구독하는 패턴. (토픽, QoS). status 는 단말이 QoS0 으로 보내지만 구독 QoS 는
-#: 상한일 뿐이라 1 로 둬도 QoS0 메시지는 QoS0 으로 온다.
+#: 백엔드가 구독하는 패턴. (토픽, QoS). 구독 QoS 는 상한이라 QoS0 보고는 QoS0, 단말 1.4.7 부터의
+#: QoS1 보고는 QoS1 로 온다(문제점 82번 — 재전송 중복은 telemetry_buffer 가 sq·ts 로 거른다).
 SUBSCRIPTIONS: tuple[tuple[str, int], ...] = (
     (f"{ROOT}/device/+/register", 1),
     (f"{ROOT}/device/+/status", 1),

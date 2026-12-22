@@ -34,6 +34,8 @@ class Metrics:
         self.flush_failures = 0
         #: ACTIVE 가 아닌 단말이 보낸 TELEMETRY (사양서 §3.8 — 보내면 안 되는 상태). 저장은 한다.
         self.telemetry_not_active = 0
+        #: 같은 단말의 sq·ts 가 같아 버린 TELEMETRY(QoS 1 재전송, 문제점 82번).
+        self.telemetry_duplicate = 0
         #: REGISTER 응답 대기열에서 상한 초과로 버린 건수.
         self.register_reply_dropped = 0
         #: REGISTER_ACK retain 발행 수 (REGISTER 응답 + 관리자 상태 변경 + 재발행).
@@ -97,6 +99,7 @@ class Metrics:
             "telemetry_flushed": self.telemetry_flushed,
             "telemetry_dropped": self.telemetry_dropped,
             "telemetry_not_active": self.telemetry_not_active,
+            "telemetry_duplicate": self.telemetry_duplicate,
             "flush_failures": self.flush_failures,
             "flush_ms_last": round(self.flush_ms_last, 1),
             "flush_ms_max": round(self.flush_ms_max, 1),

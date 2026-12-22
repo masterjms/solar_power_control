@@ -66,3 +66,43 @@ def test_offer_wakes_at_max_pending():
     assert not buf._wake.is_set()
     buf.offer(UUID, payload=TM, received_at=NOW)
     assert buf._wake.is_set()
+
+
+# ── 문제점 82번: 상태 보고 QoS 1 재전송(같은 sq·ts) 거르기 ──────────────────
+def test_drop_duplicates_same_sq_and_ts():
+    buf = TelemetryBuffer(interval_sec=1.0, max_pending=100)
+    a = (UUID, {**TM, "sq": 11, "ts": "261218T1000"}, NOW)
+    b = (UUID, {**TM, "sq": 12, "ts": "261218T1010"}, NOW)
+    kept = buf._drop_duplicates([a, a, b, b])
+    assert kept == [a, b]
+    # 다음 묶음에서 다시 와도(재전송이 늦게 옴) 버린다
+    assert buf._drop_duplicates([a]) == []
+
+
+def test_late_retransmit_is_not_reboot():
+    """재전송이 다음 보고 뒤에 오면 sq 가 되돌아간 것처럼 보인다 — 재부팅으로 세면 안 된다."""
+    buf = TelemetryBuffer(interval_sec=1.0, max_pending=100)
+    buf._last_sq[UUID] = 10
+    r11 = (UUID, {**TM, "sq": 11, "ts": "261218T1000"}, NOW)
+    r12 = (UUID, {**TM, "sq": 12, "ts": "261218T1010"}, NOW)
+    batch = buf._drop_duplicates([r11, r12, r11])
+    latest, events = buf._judge_batch(batch)
+    assert events == [] and latest[UUID]["reboot"] == 0 and buf.last_sq_of(UUID) == 12
+
+
+def test_same_sq_new_ts_and_other_device_are_kept():
+    buf = TelemetryBuffer(interval_sec=1.0, max_pending=100)
+    a = (UUID, {**TM, "sq": 0, "ts": "261218T1000"}, NOW)
+    reboot = (UUID, {**TM, "sq": 0, "ts": "261218T1003"}, NOW)   # 재부팅 뒤 sq 0, 시각 다름
+    other = ("B" * 24, {**TM, "sq": 0, "ts": "261218T1000"}, NOW)  # 다른 단말
+    no_ts = (UUID, {"type": "TM", "sq": 5}, NOW)                   # ts 없는 보고는 판정 안 함
+    assert buf._drop_duplicates([a, reboot, other, no_ts, no_ts]) == [a, reboot, other, no_ts, no_ts]
+
+
+def test_recent_keys_are_bounded():
+    buf = TelemetryBuffer(interval_sec=1.0, max_pending=100)
+    rows = [(UUID, {**TM, "sq": i, "ts": f"t{i}"}, NOW) for i in range(40)]
+    assert len(buf._drop_duplicates(rows)) == 40
+    assert len(buf._recent[UUID]) == 16
+    assert buf._drop_duplicates([rows[0]]) == [rows[0]]   # 16개보다 오래된 것은 잊는다
+    assert buf._drop_duplicates([rows[39]]) == []

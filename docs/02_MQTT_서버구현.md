@@ -26,8 +26,10 @@
 | `iotlight/device/+/result` | 1 | `PONG` `CONFIG_ACK` `COMMAND_ACK`(5차, 옛 이름 `CMD_ACK` 도 받음) | device_event + command_ack / command_target(§16) |
 | `iotlight/device/+/event` | 1 | `LWT` `EV` | offline 처리 / device_event |
 
-단말은 status 를 QoS0 으로 보낸다. 구독 QoS 는 상한일 뿐이라 1 로 걸어도 QoS0 메시지는
-QoS0 으로 온다. 네 패턴을 하나(`iotlight/device/+/#`)로 합치지 않는 이유는 cmd/config 를
+단말은 status 를 QoS0 으로 보낸다(**1.4.7 부터 QoS1**, 문제점 82번). 구독 QoS 는 상한일 뿐이라 1 로 걸어도 QoS0 메시지는
+QoS0 으로 온다. QoS1 보고는 모뎀 재전송으로 같은 보고가 두 번 올 수 있어, 수신 버퍼가 같은 단말의 sq·ts 가 같은
+보고를 버린다(단말별 최근 16개 기억, 기동 때 마지막 보고로 채움 — 월 파티션이라 DB 유일 키를 걸 수 없다). 버린 수는
+`/api/metrics` 의 `telemetry_duplicate`. 네 패턴을 하나(`iotlight/device/+/#`)로 합치지 않는 이유는 cmd/config 를
 서버 자신이 되받지 않기 위해서다.
 
 ### 발행 (서버 → 단말) — `publisher.py` 단일 창구
