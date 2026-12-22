@@ -5,11 +5,10 @@ import {
 } from "./api";
 import { SeverityBadge, alarmRaw, alarmValue, durText as almDur } from "./Alarms";
 import { dayEnergy, div100, erLabel, eventSummary, eventText, hex, localTime, mdLabel, pct, relTime, str } from "./format";
-import { Battery, DEFAULT_PAGE_SIZE, Detail, Plain, SuperOnly, Lamp, Met, OnlineMark, PageSize, Pager, SiteHint, StateBadge, SyncBadge, nf, pageCount, stateLabel } from "./ui";
+import { Battery, DEFAULT_PAGE_SIZE, Detail, Plain, SuperOnly, Lamp, Met, OnlineMark, PageSize, Pager, StateBadge, SyncBadge, nf, pageCount, stateLabel } from "./ui";
 import { CommandForm, CommandHistory, CommandResult, durText, useLedBasis } from "./Command";
 import { RemoteBadge } from "./DeviceList";
 import { TBL_SRC } from "./settingsLogic";
-import { RegionTree, isLeaf, pathOf, useRegions } from "./Tree";
 
 const REFRESH_MS = 10_000;
 const WATCH_POLL_MS = 5_000; // 승인/설정 후 "단말이 받음" 확인 폴링
@@ -20,6 +19,8 @@ interface Props {
   uuid: string;
   onChanged: () => void; // 요약바 갱신
   onDeleted: () => void;
+  /** 설치 정보(시설명·주소·지역·좌표) 바꾸기 — 등록 때 쓰는 설치 정보 화면을 연다(문제점 76번). */
+  onEditInstall?: () => void;
   onClose: () => void;
 }
 
@@ -93,26 +94,8 @@ function ExportButton({ uuid }: { uuid: string }) {
   );
 }
 
-/** 말단 법정동 고르기(드로어 설정 패널용). 펼 때만 트리를 읽는다. */
-function NodePicker({ value, onPick }: { value: number | null; onPick: (id: number, label: string) => void }) {
-  const { tree, list, error } = useRegions();
-  const [filter, setFilter] = useState("");
-  return (
-    <div className="w2" style={{ display: "grid", gap: 8 }}>
-      <input type="search" placeholder="법정동 찾기" aria-label="트리 필터" value={filter} onChange={(e) => setFilter(e.target.value)} />
-      {error && <div className="err">{error}</div>}
-      <RegionTree tree={tree} selected={value} onSelect={(v) => {
-          if (typeof v !== "number") return;
-          const n = tree.byId.get(v);
-          onPick(v, n ? pathOf(n) : String(v));
-        }} canSelect={isLeaf}
-        filter={filter} className="short" empty={list ? "지역이 없습니다." : "불러오는 중…"} />
-    </div>
-  );
-}
-
 /** 단말 상세 드로어(§3.9.2 화면 2). 승인·설정·원격 제어·PING·삭제·이력 전부 여기. */
-export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Props) {
+export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose, onEditInstall }: Props) {
   const [dev, setDev] = useState<Device | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -127,13 +110,6 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
 
   // 설정 패널
   const [profileId, setProfileId] = useState("");
-  const [lat, setLat] = useState("");
-  const [lon, setLon] = useState("");
-  const [site, setSite] = useState("");
-  const [address, setAddress] = useState("");
-  const [nodeSel, setNodeSel] = useState<number | null | undefined>(undefined); // undefined = 그대로
-  const [nodeLabel, setNodeLabel] = useState<string | null>(null);
-  const [picker, setPicker] = useState(false);
   const formTouched = useRef(false);
   const [cfgRes, setCfgRes] = useState<ConfigPatchRes | null>(null);
   const [cfgErr, setCfgErr] = useState<string | null>(null);
@@ -153,12 +129,6 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
       setError(null);
       if (!formTouched.current) {
         setProfileId(String(d.profile_id));
-        setLat(d.lat === null ? "" : String(d.lat));
-        setLon(d.lon === null ? "" : String(d.lon));
-        setSite(d.site ?? "");
-        setAddress(d.address ?? "");
-        setNodeSel(undefined);
-        setNodeLabel(null);
         setAckSite(d.site ?? "");
       }
       return d;
@@ -185,7 +155,6 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
     setActionErr(null);
     setCmdSeq(null);
     setCmdNote(null);
-    setPicker(false);
     load();
     const id = setInterval(load, REFRESH_MS);
     return () => clearInterval(id);
@@ -237,9 +206,7 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
     setAckMsg(null);
     setAckErr(null);
     setConfigAck(null);
-    const body: { state: DeviceState; site?: string; reason?: string | null; node_id?: number } = { state: a.to };
-    // 설정 패널에서 말단을 골라 두었으면 승인과 함께 배정(docs/05 PATCH /state node_id)
-    if (a.to === "ACTIVE" && typeof nodeSel === "number") body.node_id = nodeSel;
+    const body: { state: DeviceState; site?: string; reason?: string | null } = { state: a.to };
     if (a.needSite) {
       let s = ackSite.trim();
       if (!s) {
@@ -295,24 +262,32 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
     setCfgErr(null);
     setConfigAck(null);
     if (!dev) return;
+    // 여기서는 통신 주기 설정만 바꾼다. 시설명·주소·지역·좌표는 [변경](설치 정보 화면)에서(문제점 76번).
     const body: ConfigPatchBody = {};
-    const num = (s: string) => (s.trim() === "" ? null : Number(s));
     if (Number(profileId) !== dev.profile_id) body.profile_id = Number(profileId);
-    if (num(lat) !== dev.lat) body.lat = num(lat);
-    if (num(lon) !== dev.lon) body.lon = num(lon);
-    if (site !== (dev.site ?? "")) {
-      if (site.length > 24) { setCfgErr("시설명은 24자 이내로 넣습니다"); return; }
-      body.site = site;
-    }
-    if (address !== (dev.address ?? "")) body.address = address || null;
-    if (nodeSel !== undefined && nodeSel !== dev.node_id) body.node_id = nodeSel;
     if (Object.keys(body).length === 0) { setCfgErr("바뀐 값이 없습니다"); return; }
     try {
       const r = await api.patchConfig(uuid, body);
       setCfgRes(r);
-      setPicker(false);
       const affectsDevice = ["profile_id", "ti_override", "ka_override", "lat", "lon"].some((k) => k in body);
       if (affectsDevice) setWatch({ kind: "config", since: Date.now(), published: r.published || r.reason === "NOT_ACTIVE" });
+      formTouched.current = false;
+      await load();
+      onChanged();
+    } catch (err) {
+      setCfgErr(errorText(err));
+    }
+  }
+
+  /** 지역 배정 해제(문제점 76번 [해제]) — 그룹이 비어 그룹 명령·그룹 스케줄을 받지 않게 된다. */
+  async function unassignNode() {
+    if (!dev || dev.node_id === null) return;
+    if (!confirm(`${dev.site ?? uuid}\n지역(${dev.node_path ?? dev.node_name ?? ""}) 배정을 해제할까요?\n해제하면 이 단말은 그룹 명령과 그룹 스케줄을 받지 않습니다.`)) return;
+    setCfgRes(null);
+    setCfgErr(null);
+    try {
+      const r = await api.patchConfig(uuid, { node_id: null });
+      setCfgRes(r);
       formTouched.current = false;
       await load();
       onChanged();
@@ -439,14 +414,14 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
             <Met l="사유" v={str(dev.state_reason)} />
           </div>
           <div className="form2" style={{ marginTop: 12 }}>
-            <label>시설명 <SiteHint value={ackSite} /><input value={ackSite} maxLength={24} placeholder="예: 산본동 22번 가로등" onChange={(e) => setAckSite(e.target.value)} /></label>
-            <label>사유 <small>거절·중지 때 선택</small><input value={ackReason} placeholder="단말에도 전달됩니다" onChange={(e) => setAckReason(e.target.value)} /></label>
+            {/* 문제점 75번: 시설명은 여기서 못 바꾼다(보기만) — 바꾸려면 아래 등록 정보의 [변경] */}
+            <label><span>시설명</span><input value={ackSite} readOnly tabIndex={-1} className="ro" /></label>
+            <label><span>사유 : <small>거절·중지 때 선택</small></span><input value={ackReason} placeholder="단말에도 전달됩니다" onChange={(e) => setAckReason(e.target.value)} /></label>
           </div>
           <div className="cap" style={{ marginTop: 8 }}>
             지역: <b>{dev.node_path ?? "미배정"}</b>{dev.grp ? ` · 그룹 ${dev.grp}` : ""}
-            {typeof nodeSel === "number" && nodeSel !== dev.node_id && <> → <b className="c-blue">{nodeLabel}</b> (승인하면 같이 배정)</>}
-            {!dev.node_id && typeof nodeSel !== "number" && (dev.state === "PENDING" || dev.state === "SUSPENDED") &&
-              " — 승인하려면 법정동이 필요합니다. 아래 설정의 '지역'에서 고르거나 등록·승인 화면을 씁니다."}
+            {!dev.node_id && (dev.state === "PENDING" || dev.state === "SUSPENDED") &&
+              " — 승인하려면 법정동이 필요합니다. 아래 등록 정보의 [변경]으로 지역을 먼저 정합니다."}
           </div>
           <div className="bar2" style={{ marginTop: 12 }}>
             {ACTIONS[dev.state].map((a) => (
@@ -491,31 +466,24 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose }: Pr
                 <button type="button" className="btn sm" onClick={clearOverride}>주기 설정 값으로</button>
               </div>
             )}
-            <label>위도<input type="number" step="any" value={lat} onChange={(e) => setLat(e.target.value)} /></label>
-            <label>경도<input type="number" step="any" value={lon} onChange={(e) => setLon(e.target.value)} /></label>
-            <label>시설명 <SiteHint value={site} /><input value={site} maxLength={24} onChange={(e) => setSite(e.target.value)} /></label>
-            <label>지역 (법정동) <small>법정동코드·그룹은 지역에서 자동</small>
-              <span className="bar2" style={{ flexWrap: "nowrap" }}>
-                <span className="mono" style={{ flex: 1, minWidth: 0 }} title={dev.node_path ?? ""}>
-                  {nodeSel === undefined ? (dev.node_name ?? "미배정") : nodeSel === null ? "배정 해제" : nodeLabel}
-                  {nodeSel === undefined && dev.bjd_code ? ` · ${dev.bjd_code}` : ""}
-                </span>
-                <button type="button" className="btn sm" onClick={() => setPicker((o) => !o)}>{picker ? "닫기" : "변경"}</button>
-                {dev.node_id !== null && nodeSel !== null && (
-                  <button type="button" className="btn sm" title="지역 배정 해제" onClick={() => { formTouched.current = true; setNodeSel(null); setNodeLabel(null); }}>해제</button>
-                )}
-              </span>
-            </label>
-            {picker && (
-              <NodePicker value={typeof nodeSel === "number" ? nodeSel : dev.node_id}
-                onPick={(id, label) => { formTouched.current = true; setNodeSel(id); setNodeLabel(label); }} />
-            )}
-            <label className="w2">주소<input value={address} onChange={(e) => setAddress(e.target.value)} /></label>
             <div className="w2 bar2">
-              <button type="submit" className="btn pri">설정 변경</button>
-              <span className="cap">통신 주기 설정·위도·경도가 바뀌면 단말에 설정을 보냅니다(단말이 다음 보고 직후 받습니다). 시설명·지역이 바뀌면 승인 정보를 다시 보냅니다.</span>
+              <button type="submit" className="btn pri">통신 주기 변경</button>
+              <span className="cap">통신 주기 설정이 바뀌면 단말에 설정을 보냅니다(단말이 다음 보고 직후 받습니다).</span>
             </div>
           </form>
+          {/* 문제점 76번: 등록된 설치 정보는 보기만 — 바꾸려면 [변경](등록 때와 같은 설치 정보 화면), 지역만 떼려면 [해제] */}
+          <h4 style={{ marginTop: 16 }}>등록 정보 <span>
+            {onEditInstall && <button type="button" className="btn sm" onClick={onEditInstall} title="시설명·주소·지역·지도 위치를 등록 때와 같은 화면에서 바꿉니다">변경</button>}
+            {dev.node_id !== null && <button type="button" className="btn sm" style={{ marginLeft: 6 }} onClick={unassignNode} title="지역 배정 해제">해제</button>}
+          </span></h4>
+          <div className="form2">
+            <label><span>시설명</span><input value={dev.site ?? ""} readOnly tabIndex={-1} className="ro" /></label>
+            <label><span>지역 (법정동)</span><input value={dev.node_id !== null ? `${dev.node_name ?? ""}${dev.bjd_code ? ` · ${dev.bjd_code}` : ""}` : "미배정"} readOnly tabIndex={-1} className="ro" title={dev.node_path ?? ""} /></label>
+            <label className="w2"><span>주소</span><input value={dev.address ?? ""} readOnly tabIndex={-1} className="ro" /></label>
+            <label><span>위도</span><input value={dev.lat === null ? "" : String(dev.lat)} readOnly tabIndex={-1} className="ro" /></label>
+            <label><span>경도</span><input value={dev.lon === null ? "" : String(dev.lon)} readOnly tabIndex={-1} className="ro" /></label>
+          </div>
+          <div className="cap" style={{ marginTop: 8 }}>시설명·지역이 바뀌면 승인 정보를, 위도·경도가 바뀌면 설정을 단말에 다시 보냅니다.</div>
           {cfgRes && (
             <div style={{ marginTop: 8 }}>
               <div className={cfgRes.published || !cfgRes.reason ? "okl" : "cap c-warn"}>

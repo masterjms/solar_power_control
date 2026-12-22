@@ -250,6 +250,8 @@ function DeviceDrawer({ uuid, onChanged, onClose, onDeleted }: {
 }) {
   const [state, setState] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // 운영 중 단말의 설치 정보 바꾸기 — 등록 때 쓰는 화면(Approval)을 그대로 쓴다(문제점 76번)
+  const [edit, setEdit] = useState(false);
   const check = useCallback(() => {
     api.getDevice(uuid).then((d) => (setState(d.state), setErr(null))).catch((e) => setErr(errorText(e)));
   }, [uuid]);
@@ -258,5 +260,7 @@ function DeviceDrawer({ uuid, onChanged, onClose, onDeleted }: {
   if (state === null) return <div className="db"><div className="muted">불러오는 중…</div></div>;
   if (state === "PENDING")
     return <Approval uuid={uuid} onClose={onClose} onChanged={() => (onChanged(), check())} />;
-  return <DeviceDetail uuid={uuid} onChanged={() => (onChanged(), check())} onClose={onClose} onDeleted={onDeleted} />;
+  if (edit)
+    return <Approval uuid={uuid} editOnly onClose={() => setEdit(false)} onChanged={() => (onChanged(), check())} />;
+  return <DeviceDetail uuid={uuid} onChanged={() => (onChanged(), check())} onClose={onClose} onDeleted={onDeleted} onEditInstall={() => setEdit(true)} />;
 }

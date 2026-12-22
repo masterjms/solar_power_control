@@ -330,7 +330,8 @@ pre.json{margin:0; font-family:var(--mono); font-size:var(--f1); white-space:pre
 .chl small{color:var(--muted2); font-size:var(--f1)}
 .modal.wide{width:min(720px,100%)}
 .modal .db{overflow:auto}
-.appr .step h4{display:flex; align-items:center; gap:var(--s2)}
+.appr .step h4{display:flex; align-items:center; justify-content:flex-start; gap:var(--s2)}
+.appr .step h4 > span:last-child:not(.no){margin-left:auto}
 .appr .step .no{display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; background:var(--blue); color:#fff; font-size:var(--f1); font-weight:600; flex:none}
 .appr .step .no.done{background:var(--ok)}
 .georesults{list-style:none; margin:var(--s2) 0 0; padding:0; display:grid; gap:4px; max-height:200px; overflow:auto}
@@ -473,3 +474,6 @@ a.btn:hover{text-decoration:none; border-color:var(--blue)}
 /* 확인한 알람(문제점 81번) — 목록에는 남되 흐리게 */
 table.list tr.acked td{opacity:.6}
 table.list tr.acked td:last-child{opacity:1}
+/* 보기 전용 입력칸(문제점 75·76번) — 모양은 입력칸 그대로, 고칠 수 없다 */
+.form2 input.ro{background:var(--soft); color:var(--muted); cursor:default}
+.form2 input.ro:focus{outline:none}

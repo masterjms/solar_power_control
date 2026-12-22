@@ -20,6 +20,8 @@ interface Props {
   uuid: string;
   onChanged: () => void; // 사이드바 배지·목록 갱신
   onClose: () => void;
+  /** 운영 중 단말의 설치 정보만 바꾸는 용도(문제점 76번) — 승인 단계를 숨기고 [단말 상세로] 로 돌아간다 */
+  editOnly?: boolean;
 }
 
 function Step({ no, title, sub, done, children }: { no: number; title: string; sub?: string; done?: boolean; children: React.ReactNode }) {
@@ -31,7 +33,7 @@ function Step({ no, title, sub, done, children }: { no: number; title: string; s
   );
 }
 
-export default function Approval({ uuid, onChanged, onClose }: Props) {
+export default function Approval({ uuid, onChanged, onClose, editOnly }: Props) {
   const [dev, setDev] = useState<Device | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -203,7 +205,7 @@ export default function Approval({ uuid, onChanged, onClose }: Props) {
 
   return (
     <>
-      <Head uuid={uuid} dev={dev} onClose={onClose} />
+      <Head uuid={uuid} dev={dev} onClose={onClose} editOnly={editOnly} />
       <div className="db appr">
         {error && <div className="err">{error}</div>}
 
@@ -216,7 +218,7 @@ export default function Approval({ uuid, onChanged, onClose }: Props) {
             <Met l="ICCID" v={<span className="mono">{str(dev.iccid)}</span>} />
             <Met l="MSISDN" v={<span className="mono">{str(dev.msisdn)}</span>} />
             <Met l="최초 접속" v={localTime(dev.created_at)} />
-            <Met l="마지막 수신" v={relTime(dev.last_seen_at)} h={<OnlineMark on={dev.is_online} />} />
+            <Met l="마지막 수신" v={relTime(dev.last_seen_at)} h={localTime(dev.last_seen_at)} />
           </div>
         </Step>
 
@@ -279,6 +281,8 @@ export default function Approval({ uuid, onChanged, onClose }: Props) {
           {saveErr && <div className="err">{saveErr}</div>}
         </Step>
 
+        {/* 운영 중 단말의 설치 정보 바꾸기(문제점 76번)로 열었을 때는 승인 단계를 보이지 않는다 — 승인·폐기는 단말 상세에서 */}
+        {!editOnly && (
         <Step no={5} title="승인 상태" sub={`지금: ${stateLabel(dev.state)}`} done={dev.state !== "PENDING"}>
           <div className="grid2">
             <Met l="상태" v={<StateBadge state={dev.state} />} h={dev.state === "PENDING" ? "승인 전에는 단말이 보고를 보내지 않습니다" : str(dev.state_reason)} />
@@ -293,20 +297,25 @@ export default function Approval({ uuid, onChanged, onClose }: Props) {
           {stateMsg && <div className="okl">{stateMsg}</div>}
           {stateErr && <div className="err">{stateErr}</div>}
         </Step>
+        )}
       </div>
     </>
   );
 }
 
-function Head({ uuid, dev, onClose }: { uuid: string; dev: Device | null; onClose: () => void }) {
+function Head({ uuid, dev, onClose, editOnly }: { uuid: string; dev: Device | null; onClose: () => void; editOnly?: boolean }) {
   return (
     <div className="dh">
       <div style={{ minWidth: 0 }}>
-        <h3>단말 승인 {dev?.site ? `· ${dev.site}` : ""}</h3>
+        <h3>{editOnly ? "설치 정보 변경" : "단말 승인"} {dev?.site ? `· ${dev.site}` : ""}</h3>
         <div className="u">{uuid}</div>
       </div>
       {dev && <StateBadge state={dev.state} />}
-      <button type="button" className="x" onClick={onClose} aria-label="닫기">✕</button>
+      {/* 온라인 표시는 위쪽 상태 옆에(문제점 74번 — 단말 상세와 같은 자리) */}
+      {dev && <OnlineMark on={dev.is_online} />}
+      {editOnly
+        ? <button type="button" className="btn sm" style={{ marginLeft: "auto" }} onClick={onClose}>단말 상세로</button>
+        : <button type="button" className="x" onClick={onClose} aria-label="닫기">✕</button>}
     </div>
   );
 }
