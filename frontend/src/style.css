@@ -328,6 +328,7 @@ pre.json{margin:0; font-family:var(--mono); font-size:var(--f1); white-space:pre
 .chp{display:inline-flex; gap:var(--s3); white-space:nowrap}
 .chl{display:inline-flex; align-items:center; gap:4px}
 .chl small{color:var(--muted2); font-size:var(--f1)}
+.wtr{margin-left:var(--s3); color:var(--muted2); white-space:nowrap; font-variant-numeric:tabular-nums}
 .modal.wide{width:min(720px,100%)}
 .modal .db{overflow:auto}
 .appr .step h4{display:flex; align-items:center; justify-content:flex-start; gap:var(--s2)}

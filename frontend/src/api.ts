@@ -39,6 +39,9 @@ export interface Telemetry {
   eu?: number | null;
   yg?: number | null;
   yu?: number | null;
+  /** 수위 단계(0 낮음, 1~5, 6 높음, 9 센서 이상)·센서에서 물까지 거리 mm — DMX 점등 중 수위 값이 있을 때만(문제점 85번). */
+  ws?: number;
+  wd?: number;
 }
 
 export type DeviceState = "PENDING" | "ACTIVE" | "SUSPENDED" | "REJECTED" | "RETIRED";

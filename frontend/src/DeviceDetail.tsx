@@ -5,7 +5,7 @@ import {
 } from "./api";
 import { SeverityBadge, alarmRaw, alarmValue, durText as almDur } from "./Alarms";
 import { dayEnergy, div100, erLabel, eventSummary, eventText, hex, localTime, mdLabel, pct, relTime, str } from "./format";
-import { Battery, DEFAULT_PAGE_SIZE, Detail, Plain, SuperOnly, Lamp, Met, OnlineMark, PageSize, Pager, StateBadge, SyncBadge, nf, pageCount, stateLabel } from "./ui";
+import { Battery, DEFAULT_PAGE_SIZE, Detail, Plain, SuperOnly, Lamp, Met, OnlineMark, Water, PageSize, Pager, StateBadge, SyncBadge, nf, pageCount, stateLabel } from "./ui";
 import { CommandForm, CommandHistory, CommandResult, durText, useLedBasis } from "./Command";
 import { RemoteBadge } from "./DeviceList";
 import { TBL_SRC } from "./settingsLogic";
@@ -387,7 +387,7 @@ export default function DeviceDetail({ uuid, onChanged, onDeleted, onClose, onEd
         <div className="sec">
           <h4>현재 상태 <span>마지막 수신 {relTime(dev.last_seen_at)}</span></h4>
           <div className="grid2">
-            <Met l="조명" v={<Lamp on={lt?.on} online={dev.is_online} />} h={lt ? mdLabel(lt.md) : "보고 없음"} />
+            <Met l="조명" v={<><Lamp on={lt?.on} online={dev.is_online} /><Water t={lt} online={dev.is_online} /></>} h={lt ? mdLabel(lt.md) : "보고 없음"} />
             <Met l="배터리" v={<Battery sc={lt?.sc} />} h={lt ? `${div100(lt.bv, "V")} · ${div100(lt.bi, "A", true)}` : ""} cls={lt && lt.sc !== undefined && lt.sc < 20 ? "a" : ""} />
             <Met l="패널 출력 / 부하 전류" v={lt ? `${div100(lt.pp, "W")} / ${div100(lt.li, "A")}` : "-"} h="부하 전류 = 부하 1 + 부하 2" />
             {/* 일일 전력량 — 단말(MPPT 보드)이 적산한 값(문제점 23번). 옛 펌웨어면 칸을 만들지 않는다. */}

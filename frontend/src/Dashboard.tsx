@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlarmPage, AlarmTab, api, Device, DeviceCounts, DeviceList as DeviceListRes, EnergyToday, Health, MapPoint, STATES, errorText } from "./api";
 import { co2Text, kwh2, localTime, relTime, str, volt1, watt1 } from "./format";
-import { Battery, Card, DEFAULT_PAGE_SIZE, LampPair, OnlineMark, StateBadge, nf, stateLabel, PageSize, Pager } from "./ui";
+import { Battery, Card, DEFAULT_PAGE_SIZE, LampPair, OnlineMark, Water, StateBadge, nf, stateLabel, PageSize, Pager } from "./ui";
 import { DeviceMap, PIN, PinIcon } from "./KakaoMap";
 import { RemoteBadge, shortPath } from "./DeviceList";
 import { TAB_LABEL, alarmRaw, alarmValue } from "./Alarms";
@@ -312,7 +312,7 @@ function DashDevices({ tick, onSelect, readOnly = false }: { tick: number; onSel
                   <td>{str(d.site)}</td>
                   <td title={d.node_path ?? ""}>{d.node_id ? shortPath(d) : ""}</td>
                   <td><OnlineMark on={d.is_online} /></td>
-                  <td><LampPair t={d.last_telemetry} online={d.is_online} /></td>
+                  <td><LampPair t={d.last_telemetry} online={d.is_online} /><Water t={d.last_telemetry} online={d.is_online} /></td>
                   <td><RemoteBadge d={d} onReleased={setNote} /></td>
                   <td><Battery sc={d.last_telemetry?.sc} /></td>
                   <td>{volt1(d.last_telemetry?.bv)}</td>

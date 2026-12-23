@@ -84,6 +84,26 @@ export function LampPair({ t, online }: { t: { on?: number; pw?: number[] } | nu
   return <span className="chp"><ChLamp label="주등" on={main} /><ChLamp label="입간판" on={sign} /></span>;
 }
 
+const WATER_LEVEL: Record<number, string> = { 0: "L", 1: "1", 2: "2", 3: "3", 4: "4", 5: "5", 6: "H", 9: "E" };
+
+/** 수위 표시 글자(문제점 85번) — 마지막 상태 보고의 ws(단계)·wd(거리 mm)로 "L 1553mm". wd 가 없으면 단계만.
+ *  ws 가 없거나(소등·수위 안 씀) 통신 두절이면 빈 글자 — 마지막 값을 남기지 않는다. 계산·저장 없음. */
+export function waterText(t: { ws?: unknown; wd?: unknown } | null | undefined, online?: boolean): string {
+  if (online === false || !t) return "";
+  const level = typeof t.ws === "number" ? WATER_LEVEL[t.ws] : undefined;
+  if (level === undefined) return "";
+  const wd = t.wd;
+  return typeof wd === "number" && Number.isInteger(wd) && wd >= 0 && wd <= 20000 ? `${level} ${wd}mm` : level;
+}
+
+/** 조명 항목 뒤에 붙는 수위 — 표시할 것이 없으면 아무것도 그리지 않는다. */
+export function Water({ t, online }: { t: { ws?: unknown; wd?: unknown } | null | undefined; online?: boolean }) {
+  const s = waterText(t, online);
+  if (!s) return null;
+  const title = s.startsWith("E") ? "수위 센서 이상" : s.includes("mm") ? "수위 단계 · 센서에서 물까지 거리" : "수위 단계";
+  return <span className="wtr" title={title}>{s}</span>;
+}
+
 export function Met({ l, v, h, cls }: { l: ReactNode; v: ReactNode; h?: ReactNode; cls?: string }) {
   return (
     <div className={`met ${cls ?? ""}`.trim()}>
