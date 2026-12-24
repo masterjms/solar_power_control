@@ -11,7 +11,10 @@ go-auth 설정: `params_mode json`, `response_mode status` — 200 이면 허용
   · username 이 UUID 형식이 아니면 403 — `server`/`solarlte-test` 는 go-auth files 백엔드 몫이다.
     (go-auth 는 백엔드를 순서대로 물어보고 하나라도 200 이면 허용한다.)
   · password == HMAC(K_i, username) 인 활성 키가 하나라도 있으면 200. 상수 시간 비교.
-  · clientid 가 username 과 다르면 403 (Client ID = UUID).
+  · clientid 는 판정에 쓰지 않는다(2026-12-24, 문제점 86번). 전에는 username 과 다르면 403 이었는데
+    go-auth 가 결과를 (username, password) 로만 10분 기억해서 — 허용도 거부도 — 검사가 지켜지지
+    않았고, 다른 Client ID 로 한 번 거부되면 **맞는 단말까지 10분 거부**됐다(로컬 재현).
+    Client ID 가 다르면 로그에만 남긴다.
   · **승인 상태로 접속을 막지 않는다.** DB 를 보지 않는다 — 처음 보는 UUID 도 200.
   · `MQTT_AUTH_SHARED_SECRET` 이 비어 있지 않으면 `X-Auth-Secret` 헤더가 같아야 한다.
 
@@ -103,16 +106,15 @@ async def mqtt_auth(
     if not UUID_RE.match(username):
         metrics.mqtt_auth_fail += 1
         return _respond(_DENY, {"ok": False, "reason": "not_uuid"})
-    if body.clientid and body.clientid.strip() != username:
-        metrics.mqtt_auth_fail += 1
-        log.warning("MQTT 인증 거부 %s: clientid 불일치", username)
-        return _respond(_DENY, {"ok": False, "reason": "clientid_mismatch"})
     key_id = device_password.verify(username, body.password, _hmac_keys())
     if key_id is None:
         metrics.mqtt_auth_fail += 1
         log.warning("MQTT 인증 거부 %s: 비밀번호 불일치", username)
         return _respond(_DENY, {"ok": False, "reason": "bad_password"})
     metrics.mqtt_auth_ok += 1
+    if body.clientid and body.clientid.strip() != username:
+        # 단말은 Client ID = UUID 다. 다르면 PC 시험 도구이거나 설정이 틀린 단말 — 접속은 허용, 기록만.
+        log.info("MQTT 인증 허용 %s: Client ID 가 UUID 와 다름", username)
     log.debug("MQTT 인증 허용 %s (key=%s)", username, key_id)
     return _respond(_ALLOW, {"ok": True, "key": key_id})
 

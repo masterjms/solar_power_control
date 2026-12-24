@@ -31,9 +31,9 @@
 go-auth 설정: `params_mode json`, `response_mode status` (200 = 허용, 그 외 = 거부).
 
 ### `POST /internal/mqtt/auth` `{"username","password","clientid"}`
-- `username` 이 `^[0-9A-F]{24}$` 가 아니면 403 (`server`/`solarlte-test` 는 go-auth `files` 백엔드가 본다. files 에서 실패한 `server` 도 여기로 넘어오지만 UUID 가 아니라 403). `clientid` 는 없어도 된다(있으면 username 과 같아야 한다). DB 를 보지 않는다.
+- `username` 이 `^[0-9A-F]{24}$` 가 아니면 403 (`server`/`solarlte-test` 는 go-auth `files` 백엔드가 본다. files 에서 실패한 `server` 도 여기로 넘어오지만 UUID 가 아니라 403). `clientid` 는 없어도 되고 판정에 쓰지 않는다. DB 를 보지 않는다.
 - `password == hmac_sha256(K, username)[:16].hex()` 를 **활성 키 전부**(`MQTT_HMAC_KEYS`)에 대해 `compare_digest`. 하나라도 맞으면 200.
-- clientid 가 username 과 다르면 403(사양서: Client ID = UUID).
+- clientid 가 username 과 달라도 **허용**한다(2026-12-24 문제점 86번 — 전에는 403). go-auth 캐시가 (username, password) 로만 허용·거부를 10분 기억해 검사가 지켜지지 않았고, 다른 Client ID 로 한 번 거부되면 맞는 단말까지 10분 거부됐다. 다르면 info 로그만 남긴다.
 - **승인 상태로 막지 않는다.** PENDING/REJECTED/RETIRED 도 200. 처음 보는 UUID 도 200(DB 에 아직 없어도 된다 — REGISTER 가 만든다).
 - 카운터 `mqtt_auth_ok` / `mqtt_auth_fail`.
 

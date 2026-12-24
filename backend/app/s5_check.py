@@ -1,4 +1,4 @@
-"""S-5 단말별 계정 — 1단계 확인표(업무 문서 2장 1~8)를 브로커에 직접 돌려 본다.
+"""S-5 단말별 계정 — 1단계 확인표(업무 문서 2장 1~8 + 9)를 브로커에 직접 돌려 본다.
 
 운영 서버에서 그대로 쓰도록 백엔드 이미지 안에 둔다. 키·비밀번호는 서버 환경 변수
 (MQTT_HMAC_KEYS, MQTT_PASSWORD, MQTT_TEST_*)에서 읽고 **화면에 내지 않는다**:
@@ -15,6 +15,7 @@
   · 7번의 all/cmd 는 전 단말에 가므로 **기본은 구독 허가(SUBACK)만** 본다. 실제 수신까지
     보려면 `--publish-all`(전 단말이 모르는 type 메시지 1건을 받는다 — 사양상 무시).
   · 그룹은 없는 그룹 번호(000000000000)로만 보낸다.
+  · 9번은 매번 새 시험 UUID(001122334455 + 무작위 12자리)로 접속만 한다 — 발행·구독 없음.
 
 8번(시험 키로는 접속 거부)은 "지금 활성 키에 공개 시험 키가 없다"를 본다. 시험 키를 넣었다
 뺐다면 go-auth 가 성공 결과를 최대 ~11분 기억하므로 브로커를 재시작한 뒤 돌린다.
@@ -39,6 +40,7 @@ from app.core import device_password as dp
 TEST_UUID = "00112233445566778899AABB"
 OTHER_UUID = "00112233445566778899AABC"
 NO_GROUP = "000000000000"
+FRESH_PREFIX = "001122334455"   # 9번: 뒤 12자리를 매번 새로 만든다(운영 단말 UUID 와 겹치지 않는 시험 대역)
 WAIT_SEC = 3.0
 
 
@@ -201,6 +203,12 @@ async def main(argv: list[str] | None = None) -> int:
         in_keys = any(k == test_key for k in keys.values())
         record(8, "시험 키 비밀번호 거부", (not ok) and not in_keys,
                d if not in_keys else "활성 키에 공개 시험 키가 들어 있음 — 빼야 함")
+
+    # 9. 한 번도 쓰지 않은 UUID 를, Client ID 를 다르게 해서 접속(문제점 86번 12/24 재확인).
+    #    2번은 같은 UUID 를 되풀이해 go-auth 캐시(10분)에 가려질 수 있다 — 매번 새 UUID 로 본다.
+    fresh = FRESH_PREFIX + uuidlib.uuid4().hex[:12].upper()
+    ok, d = await can_connect(t, fresh, dp.device_password(key, fresh), f"s5-pc-{uuidlib.uuid4().hex[:6]}")
+    record(9, "처음 쓰는 UUID + 다른 Client ID 접속 성공", ok, f"{d} ({fresh})")
 
     failed = [r for r in results if not r[2]]
     print(f"\n결과: {len(results) - len(failed)}/{len(results)} 통과")

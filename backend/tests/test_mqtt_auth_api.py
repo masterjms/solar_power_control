@@ -29,12 +29,15 @@ async def test_auth_ok_and_fail(client):
     assert r.status_code == 403
     r = await client.post("/internal/mqtt/auth",
                           json={"username": U, "password": PW, "clientid": "other"})
+    assert r.status_code == 200   # Client ID 는 판정에 쓰지 않는다(문제점 86번)
+    r = await client.post("/internal/mqtt/auth",
+                          json={"username": U, "password": PW[:-1] + "0", "clientid": "other"})
     assert r.status_code == 403
     # 서버/공용 계정은 files 백엔드 몫 → 여기서는 403
     r = await client.post("/internal/mqtt/auth",
                           json={"username": "server", "password": "x", "clientid": "backend"})
     assert r.status_code == 403
-    # clientid 비어 있으면 검사하지 않는다
+    # clientid 가 없어도 된다
     r = await client.post("/internal/mqtt/auth", json={"username": U, "password": PW})
     assert r.status_code == 200
 

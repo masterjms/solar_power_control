@@ -264,7 +264,7 @@ window    = ACTIVE → (ti_override ?? profile.ti) × DEVICE_ONLINE_FACTOR(3)
 
 | API | 규칙 |
 |---|---|
-| `POST /internal/mqtt/auth` `{username,password,clientid}` | username 이 `^[0-9A-F]{24}$` 아니면 403(server/시험 계정은 files 몫 — 틀린 비번의 `server` 도 여기로 넘어오는데 UUID 가 아니라 403). `clientid` 가 있고 username 과 다르면 403. `password == HMAC-SHA256(K_i, UUID)[:16].hex()` 를 **활성 키 전부**에 `compare_digest`(첫 일치에서 끊지 않는다 — 어느 키인지 타이밍으로 새지 않게). **승인 상태·DB 를 보지 않는다** — PENDING/REJECTED/처음 보는 UUID 도 200 |
+| `POST /internal/mqtt/auth` `{username,password,clientid}` | username 이 `^[0-9A-F]{24}$` 아니면 403(server/시험 계정은 files 몫 — 틀린 비번의 `server` 도 여기로 넘어오는데 UUID 가 아니라 403). `clientid` 는 판정에 쓰지 않는다(2026-12-24 문제점 86번 — 전에는 다르면 403, go-auth 캐시가 거부도 10분 기억해 맞는 단말까지 막혔다). `password == HMAC-SHA256(K_i, UUID)[:16].hex()` 를 **활성 키 전부**에 `compare_digest`(첫 일치에서 끊지 않는다 — 어느 키인지 타이밍으로 새지 않게). **승인 상태·DB 를 보지 않는다** — PENDING/REJECTED/처음 보는 UUID 도 200 |
 | `POST /internal/mqtt/acl` `{username,clientid,topic,acc}` | `core/mqtt_acl.device_acl()` 순수 함수. acc 1 read / 2 write / 4 subscribe(3 readwrite 는 항상 거부). write: `device/<u>/{register,status,result,event}`. read/subscribe: `device/<u>/{cmd,config}`, `group/#`(하위 어떤 것이든, `group/#` 구독도 허용), `all/cmd`. 그 외·와일드카드(`iotlight/#`, `device/+/status`)·남의 UUID 는 403 |
 | `POST /internal/mqtt/superuser` | 항상 403 |
 

@@ -405,7 +405,7 @@ async def s2_05(ctx: Ctx) -> None:
 @scenario("S2-06", "단말 계정 — HMAC 비밀번호, 틀린/남의 비밀번호·clientid 거부, ACL, 공용 계정 스위치", phase=2, timeout=200)
 async def s2_06(ctx: Ctx) -> None:
     """사양서 §1.1.2.2 / docs/05 `/internal/mqtt/*`. username=UUID + HMAC(K, UUID) 로 접속 성공.
-    틀린 비밀번호·다른 UUID 의 비밀번호·비UUID username 은 거부(clientid ≠ username 은 go-auth 캐시 때문에 참고 로그).
+    틀린 비밀번호·다른 UUID 의 비밀번호·비UUID username 은 거부(clientid ≠ username 은 2026-12-24 부터 허용 — 참고 로그).
     남의 UUID topic 발행은 브로커가 조용히 버려
     DB 에 남지 않고, `iotlight/#` 와일드카드 구독은 거부되거나 아무것도 받지 못한다.
     공용 계정 `solarlte-test` 는 `/health.test_account_enabled` 가 true 일 때만 접속된다."""
@@ -427,8 +427,8 @@ async def s2_06(ctx: Ctx) -> None:
     ctx.check(not ok, f"다른 UUID 의 비밀번호 거부 ({err[:60]})")
     ok, err = await ctx.s.broker.can_connect(a.uuid, device_password(key, a.uuid), "runner-not-uuid")
     # go-auth 가 (username, password) 결과를 600초 캐시해 두 번째 접속은 백엔드(/internal/mqtt/auth)에 묻지 않는다 →
-    # clientid 검사가 캐시에 가려질 수 있어 판정 항목이 아니라 참고 로그로 남긴다.
-    ctx.log(f"(참고) clientid ≠ username 접속: {'거부' if not ok else '허용(go-auth 캐시 가능성)'} {err[:60]}")
+    # 2026-12-24(문제점 86번)부터 Client ID 는 판정에 쓰지 않는다 — 허용이 정상. 참고 로그로만 남긴다.
+    ctx.log(f"(참고) clientid ≠ username 접속: {'허용' if ok else '거부'} {err[:60]}")
     ok, err = await ctx.s.broker.can_connect("not-a-uuid", device_password(key, a.uuid), "not-a-uuid")
     ctx.check(not ok, f"UUID 형식이 아닌 username 거부 ({err[:60]})")
 
