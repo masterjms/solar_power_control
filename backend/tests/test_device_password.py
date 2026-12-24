@@ -9,14 +9,14 @@ from app.core.device_password import SPEC_TEST_KEY_HEX, device_password, parse_k
 KEY = bytes.fromhex(SPEC_TEST_KEY_HEX)
 UUID_A = "20363930594D50170004003A"
 UUID_B = "00112233445566778899AABB"
-PW_A = "70e8a87fba4a997f7c24d1f98300753a"
-PW_B = "13f271bab5a9de23c3577ced778a46b9"
+PW_A = "p70e8a87fba4a997f7c24d1f98300753a"
+PW_B = "p13f271bab5a9de23c3577ced778a46b9"
 
 
 def test_spec_vectors():
     assert device_password(KEY, UUID_A) == PW_A
     assert device_password(KEY, UUID_B) == PW_B
-    assert len(PW_A) == 32 and PW_A.lower() == PW_A
+    assert len(PW_A) == 33 and PW_A[0] == "p" and PW_A.lower() == PW_A   # 2026-12-24: 맨 앞 p
 
 
 def test_uuid_is_upper_folded():

@@ -415,7 +415,7 @@ async def s2_06(ctx: Ctx) -> None:
     devices = await make_devices(ctx, 5, mode="2cha", ti=600)
     ctx.check(all(d.username == d.uuid and d.password == device_password(key, d.uuid) for d in devices),
               "username=UUID, password=HMAC-SHA256(K, UUID)[:16].hex()")
-    ctx.check(all(len(d.password) == 32 and d.password == d.password.lower() for d in devices), "비밀번호 소문자 hex 32자")
+    ctx.check(all(len(d.password) == 33 and d.password[0] == "p" and d.password == d.password.lower() for d in devices), "비밀번호 p + 소문자 hex 32자")
     a, b, c = devices[0], devices[1], devices[2]
 
     ok, err = await ctx.s.broker.can_connect(a.uuid, "0" * 32, f"{a.uuid}")

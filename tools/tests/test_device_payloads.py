@@ -46,13 +46,13 @@ def test_device_rejects_bad_uuid():
 # ── HMAC 비밀번호 (§1.1.2.2 시험값) ───────────────────────────────────────
 
 @pytest.mark.parametrize("uuid,expected", [
-    ("20363930594D50170004003A", "70e8a87fba4a997f7c24d1f98300753a"),
-    ("00112233445566778899AABB", "13f271bab5a9de23c3577ced778a46b9"),
+    ("20363930594D50170004003A", "p70e8a87fba4a997f7c24d1f98300753a"),
+    ("00112233445566778899AABB", "p13f271bab5a9de23c3577ced778a46b9"),
 ])
 def test_device_password_matches_spec_vectors(uuid, expected):
     assert device_password(TEST_KEY, uuid) == expected
     assert device_password(TEST_KEY, uuid.lower()) == expected  # 입력은 대문자로 접는다
-    assert len(expected) == 32 and expected == expected.lower()
+    assert len(expected) == 33 and expected[0] == "p" and expected == expected.lower()
 
 
 def test_device_password_rejects_wrong_key_length_and_differs_per_key():
@@ -72,7 +72,7 @@ def test_hmac_key_from_hex_defaults_to_spec_test_key():
 def test_username_and_password_rules_by_mode():
     u = "00112233445566778899AABB"
     d = SimDevice(u, mode="2cha", hmac_key=TEST_KEY)
-    assert d.username == u and d.password == "13f271bab5a9de23c3577ced778a46b9" and d.hmac
+    assert d.username == u and d.password == "p13f271bab5a9de23c3577ced778a46b9" and d.hmac
     d1 = SimDevice(u, mode="1cha")
     assert d1.username == "solarlte-test" and d1.password == "solarlte-test-2026" and not d1.hmac
     # 2cha 인데 HMAC 펌웨어 이전(공용 계정).

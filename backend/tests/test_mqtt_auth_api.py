@@ -9,7 +9,7 @@ from app.config import settings
 from app.main import app
 
 U = "20363930594D50170004003A"
-PW = "70e8a87fba4a997f7c24d1f98300753a"
+PW = "p70e8a87fba4a997f7c24d1f98300753a"
 
 
 @pytest.fixture

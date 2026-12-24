@@ -272,8 +272,8 @@ window    = ACTIVE → (ti_override ?? profile.ti) × DEVICE_ONLINE_FACTOR(3)
   `TEST:000102…1e1f`(prod 에서 TEST 가 있으면 경고). 값은 로그·DB·`/health` 에 안 나간다(`hmac_keys` 는 ID 만).
 - `MQTT_AUTH_SHARED_SECRET` 이 비어 있지 않으면 `X-Auth-Secret` 헤더 검사. 인증 라우터는 DB 세션을 쓰지 않는다
   (1만 대 재접속 폭주에서 DB 왕복이 인증 경로에 끼면 안 된다).
-- 시험값(단위 시험 `tests/test_device_password.py`): `20363930594D50170004003A → 70e8a87fba4a997f7c24d1f98300753a`,
-  `00112233445566778899AABB → 13f271bab5a9de23c3577ced778a46b9`.
+- 시험값(단위 시험 `tests/test_device_password.py`): `20363930594D50170004003A → p70e8a87fba4a997f7c24d1f98300753a`,
+  `00112233445566778899AABB → p13f271bab5a9de23c3577ced778a46b9`.
 - 카운터 `mqtt_auth_ok` / `mqtt_auth_fail` / `mqtt_acl_deny`.
 
 ## 11. 계정 파일 (`core/mqtt_accounts.py`) — server 계정만

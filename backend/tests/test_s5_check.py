@@ -23,5 +23,5 @@ def test_granted_reads_suback_codes():
 def test_spec_vectors_still_hold():
     """업무 문서 2장의 공개 시험 벡터(단말 C 코드와 같은 값)."""
     key = bytes.fromhex(dp.SPEC_TEST_KEY_HEX)
-    assert dp.device_password(key, "20363930594D50170004003A") == "70e8a87fba4a997f7c24d1f98300753a"
-    assert dp.device_password(key, "00112233445566778899AABB") == "13f271bab5a9de23c3577ced778a46b9"
+    assert dp.device_password(key, "20363930594D50170004003A") == "p70e8a87fba4a997f7c24d1f98300753a"
+    assert dp.device_password(key, "00112233445566778899AABB") == "p13f271bab5a9de23c3577ced778a46b9"

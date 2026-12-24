@@ -1,4 +1,4 @@
-"""S-5 단말별 계정 — 1단계 확인표(업무 문서 2장 1~8 + 9)를 브로커에 직접 돌려 본다.
+"""S-5 단말별 계정 — 1단계 확인표(업무 문서 2장 1~8 + 9·10)를 브로커에 직접 돌려 본다.
 
 운영 서버에서 그대로 쓰도록 백엔드 이미지 안에 둔다. 키·비밀번호는 서버 환경 변수
 (MQTT_HMAC_KEYS, MQTT_PASSWORD, MQTT_TEST_*)에서 읽고 **화면에 내지 않는다**:
@@ -209,6 +209,12 @@ async def main(argv: list[str] | None = None) -> int:
     fresh = FRESH_PREFIX + uuidlib.uuid4().hex[:12].upper()
     ok, d = await can_connect(t, fresh, dp.device_password(key, fresh), f"s5-pc-{uuidlib.uuid4().hex[:6]}")
     record(9, "처음 쓰는 UUID + 다른 Client ID 접속 성공", ok, f"{d} ({fresh})")
+
+    # 10. 옛 규격(맨 앞 "p" 없는 32자)은 거부 — 2026-12-24 저녁 규격 변경. 새 UUID 로 본다(캐시 회피).
+    fresh2 = FRESH_PREFIX + uuidlib.uuid4().hex[:12].upper()
+    old_pw = dp.device_password(key, fresh2)[len(dp.PASSWORD_PREFIX):]
+    ok, d = await can_connect(t, fresh2, old_pw, fresh2)
+    record(10, "옛 규격 비밀번호(p 없는 32자) 거부", not ok, d)
 
     failed = [r for r in results if not r[2]]
     print(f"\n결과: {len(results) - len(failed)}/{len(results)} 통과")

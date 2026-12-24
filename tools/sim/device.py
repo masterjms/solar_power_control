@@ -101,10 +101,10 @@ TEST_HMAC_KEY_HEX = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1
 
 
 def device_password(key: bytes, uuid: str) -> str:
-    """§1.1.2.2 — HMAC-SHA256(K, UUID) 앞 16바이트를 소문자 hex 32자로."""
+    """§1.1.2.2 — "p" + HMAC-SHA256(K, UUID) 앞 16바이트 소문자 hex 32자(33자, 2026-12-24 문제점 86번)."""
     if len(key) != 32:
         raise ValueError("HMAC 키는 32바이트")
-    return hmac.new(key, uuid.upper().encode("ascii"), hashlib.sha256).hexdigest()[:32]
+    return "p" + hmac.new(key, uuid.upper().encode("ascii"), hashlib.sha256).hexdigest()[:32]
 
 
 def hmac_key_from_hex(text: str | None) -> bytes:
