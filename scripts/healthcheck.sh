@@ -47,12 +47,14 @@ BACKUP_DIR="${BACKUP_DIR:-$HOME/db-backups}"
 S3_BACKUP_LOG="${S3_BACKUP_LOG:-$HOME/s3-backup.log}"   # 백업 S3 복사 cron 의 로그(docs/04 §9.1)
 STATE_FILE="${STATE_FILE:-$HOME/.healthcheck.state}"   # --on-change 가 지난번 문제 목록의 해시를 둔다
 
-PROBLEMS=(); LINES=()
+# 배열 이름을 LINES 로 두면 안 된다 — bash 가 터미널 줄 수를 넣는 변수라, 터미널에서 돌리면 첫 항목(디스크)이
+# 숫자로 덮인다(2026-12-24 운영에서 "52" 한 줄로 보임. cron 에서는 터미널이 없어 드러나지 않았다).
+PROBLEMS=(); REPORT=()
 SUMMARY=()               # --daily 한 줄 요약에 넣을 짧은 값들(정상 항목만)
-add_ok()   { LINES+=("  [OK]   $1"); }
-add_bad()  { LINES+=("  [FAIL] $1"); PROBLEMS+=("$1"); }
-add_warn() { LINES+=("  [WARN] $1"); PROBLEMS+=("$1"); }
-add_info() { LINES+=("  [--]   $1"); }
+add_ok()   { REPORT+=("  [OK]   $1"); }
+add_bad()  { REPORT+=("  [FAIL] $1"); PROBLEMS+=("$1"); }
+add_warn() { REPORT+=("  [WARN] $1"); PROBLEMS+=("$1"); }
+add_info() { REPORT+=("  [--]   $1"); }
 
 # ── 디스크 ──────────────────────────────────────────────────────────
 DISK_PCT="$(df --output=pcent / | tail -1 | tr -dc '0-9')"
@@ -135,9 +137,10 @@ fi
 # ── backend /health ─────────────────────────────────────────────────
 HEALTH="$(docker compose exec -T backend python -c "import urllib.request;print(urllib.request.urlopen('http://localhost:8000/health',timeout=5).read().decode())" 2>/dev/null || echo '')"
 case "$HEALTH" in
-    *'"status":"ok"'*|*'"status": "ok"'*) add_ok "backend /health ok"; SUMMARY+=("앱 ok") ;;
-    *'"status"'*)                          add_bad "backend /health: $HEALTH" ;;
-    *)                                     add_warn "backend /health 응답 없음 (1차엔 정상)" ;;
+    # 응답은 {"ok":true,"mqtt_connected":…,"db_ok":…,…} — 예전 판정은 없는 key("status")를 찾아 늘 "응답 없음" 이었다.
+    '{"ok":true'*|'{"ok": true'*) add_ok "backend /health ok"; SUMMARY+=("앱 ok") ;;
+    '{"ok"'*)                     add_bad "backend /health 이상: $(printf '%s' "$HEALTH" | cut -c1-120)" ;;
+    *)                            add_warn "backend /health 응답 없음 (1차엔 정상)" ;;
 esac
 
 # ── web (nginx + Basic auth) ────────────────────────────────────────
@@ -237,7 +240,7 @@ elif [ "$ONCHANGE" -eq 1 ]; then
     echo "$NOW_HASH" > "$STATE_FILE"
 elif [ ${#PROBLEMS[@]} -gt 0 ]; then SEND=1; fi
 
-TEXT="$HEAD"$'\n'"$(printf '%s\n' "${LINES[@]}")"
+TEXT="$HEAD"$'\n'"$(printf '%s\n' "${REPORT[@]}")"
 # --daily: 마을 방송과 같은 한 줄 요약. 정상이면 한 줄, 문제가 있으면 머리 + 항목 줄. 항상 보낸다.
 if [ "$DAILY" -eq 1 ]; then
     SEND=1
@@ -247,7 +250,7 @@ if [ "$DAILY" -eq 1 ]; then
     else
         TEXT="⚠️ *서버 점검* — 확인 필요 ${#PROBLEMS[@]}건 ($(hostname))"$'
 '"$(printf '%s
-' "${LINES[@]}")"
+' "${REPORT[@]}")"
     fi
 fi
 echo "$TEXT"
