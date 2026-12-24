@@ -19,6 +19,7 @@
 #   · web (nginx)          Basic auth 를 통과해 /health 가 200 인지 (.env 의 ADMIN_*)
 #   · passwd/aclfile 적용  aclfile.applied 가 generated 와 같은지 (2차)
 #   · 백업 최신성          pg_dump cron 이 멈춘 걸 알아채기 위해
+#   · 백업 S3 복사         서버 밖 사본이 매일 올라가는지(복사 cron 로그의 마지막 줄)
 #   · 인증서 만료          4차. 없으면 정보만
 #
 # "서버가 죽었는가" 는 여기서 못 본다 — 밖에서 보는 감시(UptimeRobot·클라우드 상태 점검·기관 관제) 담당(docs/04 §11, docs/08).
@@ -43,6 +44,7 @@ MEM_WARN="${MEM_WARN:-90}"            # % (t3.small 2 GB + swap. 85 는 평소�
 BACKUP_MAX_AGE_H="${BACKUP_MAX_AGE_H:-30}"
 CERT_WARN_DAYS="${CERT_WARN_DAYS:-20}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/db-backups}"
+S3_BACKUP_LOG="${S3_BACKUP_LOG:-$HOME/s3-backup.log}"   # 백업 S3 복사 cron 의 로그(docs/04 §9.1)
 STATE_FILE="${STATE_FILE:-$HOME/.healthcheck.state}"   # --on-change 가 지난번 문제 목록의 해시를 둔다
 
 PROBLEMS=(); LINES=()
@@ -186,6 +188,25 @@ else
     else
         add_ok "백업 ${AGE_H}시간 전 ($SIZE)"; SUMMARY+=("백업 ${AGE_H}h 전")
     fi
+fi
+
+# ── 백업 S3 복사 (서버 밖 사본, docs/04 §9.1) ────────────────────────
+# 복사 cron 이 남기는 로그로만 본다(10분마다 도는 점검이 S3 를 직접 부르지 않게).
+# 로그가 없으면 아직 설정 전 — 알림 없이 정보로만.
+if [ -f "$S3_BACKUP_LOG" ]; then
+    S3_LAST="$(tr '\r' '\n' < "$S3_BACKUP_LOG" | grep -v '^[[:space:]]*$' | tail -1 || true)"
+    S3_AGE_H=$(( ( $(date +%s) - $(stat -c %Y "$S3_BACKUP_LOG") ) / 3600 ))
+    case "$S3_LAST" in
+        "upload: "*)
+            if [ "$S3_AGE_H" -gt "$BACKUP_MAX_AGE_H" ]; then
+                add_bad "백업 S3 복사가 ${S3_AGE_H}시간 전 — 복사 cron 이 멈췄을 수 있다"
+            else
+                add_ok "백업 S3 복사 ${S3_AGE_H}시간 전"; SUMMARY+=("S3 ${S3_AGE_H}h 전")
+            fi ;;
+        *)  add_bad "백업 S3 복사 실패 — tail -5 $S3_BACKUP_LOG" ;;
+    esac
+else
+    add_info "백업 S3 복사 로그 없음 ($S3_BACKUP_LOG) — 서버 밖 사본 미설정이거나 첫 복사 전"
 fi
 
 # ── 인증서 만료 ─────────────────────────────────────────────────────
