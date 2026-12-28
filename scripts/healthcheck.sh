@@ -116,6 +116,10 @@ if [ "$TLS_MODE" = 1 ]; then
     if listening 1883; then add_ok "시험 브로커 1883 listening (운영 계정 없음)"; else add_bad "시험 브로커(mosquitto-test) 1883 을 안 듣는다"; fi
 else
     if listening 1883; then add_ok "mosquitto 1883 listening"; else add_bad "1883 을 듣는 프로세스가 없다"; fi
+    # 평문 1883 은 서버 안(127.0.0.1)에서만 열려 있어야 한다(문제점 86번 3단계, 2026-12-28).
+    if ss -ltn 2>/dev/null | awk '{print $4}' | grep -E '[:.]1883$' | grep -qvE '^(127\.0\.0\.1|\[::1\]):'; then
+        add_warn "평문 1883 이 밖으로 열려 있다 — .env 의 MQTT_PLAIN_BIND 확인(기본 127.0.0.1)"
+    fi
 fi
 if [ -f infra/certs/server.crt ]; then
     if listening 8883; then add_ok "mosquitto 8883 listening (TLS)"; SUMMARY+=("8883 ok"); else add_bad "인증서는 있는데 8883 을 안 듣는다 — mosquitto 재시작 필요(리스너는 HUP 로 안 생긴다)"; fi

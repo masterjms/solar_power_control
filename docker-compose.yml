@@ -36,7 +36,9 @@ services:
       #            않는다(entrypoint.sh 가 효력 conf 를 조립한다). 포트만 열어 둔다.
       # 4차 전환은 docker-compose.tls.yml 을 겹친다(ADR-006): 이 브로커는 8883 만 호스트에 열고
       # 1883 은 컨테이너망 안 backend 전용이 되며, 호스트 1883 은 별도 시험 브로커(mosquitto-test)가 받는다.
-      - "1883:1883"
+      # 2026-12-28(문제점 86번 3단계): 1883 은 기본으로 **서버 안(127.0.0.1)에서만** 연다. 단말은 8883 만 쓴다.
+      # 밖에서 평문으로 붙어야 하는 시험 때만 .env 에 MQTT_PLAIN_BIND=0.0.0.0 (방화벽에서 접속원 IP 제한).
+      - "${MQTT_PLAIN_BIND:-127.0.0.1}:1883:1883"
       - "8883:8883"
     # 감시 루프를 얹은 래퍼. 공유 볼륨의 passwd.generated / aclfile.generated 가
     # 바뀌면 /mosquitto/data/ 로 설치하고 *.applied 에 md5 보고 후 브로커 재시작

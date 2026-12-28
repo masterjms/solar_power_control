@@ -69,6 +69,12 @@ class Settings(BaseSettings):
     mqtt_test_account_enabled: bool = False
     mqtt_test_username: str = "solarlte-test"
     mqtt_test_password: str = "solarlte-test-2026"
+    #: PC 시험 도구용 계정(문제점 86번 3단계, S-5 업무 문서 4.3). 여러 단말의 topic 을 읽고 명령을
+    #: 보내는 단말 쪽 도구(mqtt_test.py, ota_test.py)가 쓴다 — 권한은 `iotlight/#` readwrite.
+    #: **비밀번호가 비어 있으면 계정을 만들지 않는다**(기본 꺼짐). 비밀번호는 서버 .env 에만 둔다.
+    #: 켜고 끌 때 passwd 가 바뀌어 브로커가 재시작된다(전 단말 한 번 재접속).
+    mqtt_pc_test_username: str = "pc-test"
+    mqtt_pc_test_password: str = ""
     #: 서버(+공용 시험) 계정 passwd/aclfile 을 내보낼 경로(공유 볼륨). 비우면 내보내기 꺼짐
     #: (개발 PC 에서 anonymous 브로커로 시험할 때). 운영 compose 가
     #: /var/lib/iotlight/mqtt/passwd.generated, aclfile.generated 로 지정한다.

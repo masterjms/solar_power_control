@@ -100,6 +100,21 @@ def content_digest(content: str) -> str:
 
 
 # ── 렌더 ────────────────────────────────────────────────────────────────
+def pc_test_enabled(username: str | None = None, password: str | None = None) -> bool:
+    """PC 시험 계정을 passwd/acl 에 넣을지 — 이름과 비밀번호가 둘 다 있을 때만.
+
+    이름이 서버·공용 계정과 겹치거나 UUID 형식이면 넣지 않는다(서버 계정을 덮거나, 단말 계정
+    판정(go-auth http)과 섞이지 않게).
+    """
+    username = settings.mqtt_pc_test_username if username is None else username
+    password = settings.mqtt_pc_test_password if password is None else password
+    if not username or not password:
+        return False
+    if username in (settings.mqtt_username, settings.mqtt_test_username):
+        return False
+    return not (len(username) == 24 and all(c in "0123456789ABCDEF" for c in username))
+
+
 def render_passwd(
     *,
     server_username: str | None = None,
@@ -107,6 +122,8 @@ def render_passwd(
     test_enabled: bool | None = None,
     test_username: str | None = None,
     test_password: str | None = None,
+    pc_test_username: str | None = None,
+    pc_test_password: str | None = None,
 ) -> str:
     """passwd 파일 전체 내용 — 서버 계정 + (켜 둔 동안) 공용 시험 계정. 항상 통째로 재생성.
 
@@ -117,6 +134,8 @@ def render_passwd(
     test_enabled = settings.mqtt_test_account_enabled if test_enabled is None else test_enabled
     test_username = settings.mqtt_test_username if test_username is None else test_username
     test_password = settings.mqtt_test_password if test_password is None else test_password
+    pc_test_username = settings.mqtt_pc_test_username if pc_test_username is None else pc_test_username
+    pc_test_password = settings.mqtt_pc_test_password if pc_test_password is None else pc_test_password
 
     lines = [
         "# 자동 생성 파일 — 손대지 말 것. 백엔드가 기동 때·5분마다 통째로 다시 만든다",
@@ -130,6 +149,9 @@ def render_passwd(
     # 1차 공용 계정. 전환 순서 5(사양서 §1.1.2.2)에서 MQTT_TEST_ACCOUNT_ENABLED=false 로 끈다.
     if test_enabled and test_username and test_password:
         lines.append(f"{test_username}:{goauth_hash(test_username, test_password)}")
+    # PC 시험 도구 계정(문제점 86번 3단계). 비밀번호를 넣어 둔 동안만.
+    if pc_test_enabled(pc_test_username, pc_test_password):
+        lines.append(f"{pc_test_username}:{goauth_hash(pc_test_username, pc_test_password)}")
     return "\n".join(lines) + "\n"
 
 
@@ -139,6 +161,8 @@ def render_acl(
     server_username: str | None = None,
     test_enabled: bool | None = None,
     test_username: str | None = None,
+    pc_test_username: str | None = None,
+    pc_test_password: str | None = None,
 ) -> str:
     """aclfile 전체 내용 — 서버 계정(+공용 시험 계정) 의 `iotlight/#` readwrite 뿐.
 
@@ -149,6 +173,8 @@ def render_acl(
     server_username = settings.mqtt_username if server_username is None else server_username
     test_enabled = settings.mqtt_test_account_enabled if test_enabled is None else test_enabled
     test_username = settings.mqtt_test_username if test_username is None else test_username
+    pc_test_username = settings.mqtt_pc_test_username if pc_test_username is None else pc_test_username
+    pc_test_password = settings.mqtt_pc_test_password if pc_test_password is None else pc_test_password
 
     lines = [
         "# 자동 생성 파일 — 손대지 말 것. 백엔드가 기동 때·5분마다 통째로 다시 만든다",
@@ -163,6 +189,13 @@ def render_acl(
         lines += [
             "# 1차 공용 계정 (MQTT_TEST_ACCOUNT_ENABLED=true 일 때만). 단말 HMAC 전환 뒤 제거.",
             f"user {test_username}",
+            f"topic readwrite {root}/#",
+            "",
+        ]
+    if pc_test_enabled(pc_test_username, pc_test_password):
+        lines += [
+            "# PC 시험 도구 계정 (MQTT_PC_TEST_PASSWORD 를 넣어 둔 동안만, 문제점 86번).",
+            f"user {pc_test_username}",
             f"topic readwrite {root}/#",
             "",
         ]

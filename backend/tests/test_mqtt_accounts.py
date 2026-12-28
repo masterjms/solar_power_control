@@ -84,6 +84,33 @@ def test_render_acl_test_account_only_when_enabled():
     assert "solarlte-test" not in off
 
 
+def test_pc_test_account_only_with_password():
+    """PC 시험 계정(문제점 86번 3단계) — 비밀번호가 있을 때만 passwd·acl 에 들어간다."""
+    kw = dict(server_username="server", server_password="spw", test_enabled=False,
+              test_username="solarlte-test", test_password="tpw")
+    off = acc.render_passwd(**kw, pc_test_username="pc-test", pc_test_password="")
+    assert "pc-test" not in off and "solarlte-test" not in off
+    on = acc.render_passwd(**kw, pc_test_username="pc-test", pc_test_password="ppw")
+    lines = [ln for ln in on.splitlines() if ln and not ln.startswith("#")]
+    assert [ln.split(":")[0] for ln in lines] == ["server", "pc-test"]
+    assert acc.verify_goauth_hash("ppw", lines[1].split(":", 1)[1])
+
+    akw = dict(root="iotlight", server_username="server", test_enabled=False, test_username="solarlte-test")
+    assert "pc-test" not in acc.render_acl(**akw, pc_test_username="pc-test", pc_test_password="")
+    acl = acc.render_acl(**akw, pc_test_username="pc-test", pc_test_password="ppw")
+    lines = [ln for ln in acl.splitlines() if ln and not ln.startswith("#")]
+    assert lines == ["user server", "topic readwrite iotlight/#", "user pc-test", "topic readwrite iotlight/#"]
+
+
+def test_pc_test_account_name_guard():
+    """서버·공용 계정 이름이나 UUID 형식 이름으로는 만들지 않는다."""
+    assert acc.pc_test_enabled("pc-test", "x")
+    assert not acc.pc_test_enabled("server", "x")
+    assert not acc.pc_test_enabled("solarlte-test", "x")
+    assert not acc.pc_test_enabled("00112233445566778899AABB", "x")
+    assert not acc.pc_test_enabled("", "x")
+
+
 def test_content_digest_is_md5_hex():
     assert acc.content_digest("abc\n") == "0bee89b07a248e27c83fc3d5951213c1"
 

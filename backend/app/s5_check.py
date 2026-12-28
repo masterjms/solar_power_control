@@ -1,4 +1,4 @@
-"""S-5 단말별 계정 — 1단계 확인표(업무 문서 2장 1~8 + 9·10)를 브로커에 직접 돌려 본다.
+"""S-5 단말별 계정 — 1단계 확인표(업무 문서 2장 1~8 + 9·10·11)를 브로커에 직접 돌려 본다.
 
 운영 서버에서 그대로 쓰도록 백엔드 이미지 안에 둔다. 키·비밀번호는 서버 환경 변수
 (MQTT_HMAC_KEYS, MQTT_PASSWORD, MQTT_TEST_*)에서 읽고 **화면에 내지 않는다**:
@@ -36,6 +36,7 @@ import aiomqtt
 
 from app.config import settings
 from app.core import device_password as dp
+from app.core.mqtt_accounts import pc_test_enabled
 
 TEST_UUID = "00112233445566778899AABB"
 OTHER_UUID = "00112233445566778899AABC"
@@ -112,9 +113,13 @@ async def main(argv: list[str] | None = None) -> int:
         print(f"{'통과' if ok else '실패'}  {no}. {what} — {detail}")
 
     # 1. 공용 계정
+    #    켜 둔 동안(1·2단계)은 접속돼야 하고, 끈 뒤(3단계)에는 거부돼야 한다.
     ok, d = await can_connect(t, settings.mqtt_test_username, settings.mqtt_test_password,
                               f"s5-shared-{uuidlib.uuid4().hex[:6]}")
-    record(1, f"공용 계정({settings.mqtt_test_username}) 접속 성공", ok, d)
+    if settings.mqtt_test_account_enabled:
+        record(1, f"공용 계정({settings.mqtt_test_username}) 접속 성공 (아직 켜 둠)", ok, d)
+    else:
+        record(1, f"공용 계정({settings.mqtt_test_username}) 거부 (3단계: 껐음)", not ok, d)
 
     # 2~4. UUID 계정
     ok, d = await can_connect(t, TEST_UUID, pw, TEST_UUID)
@@ -215,6 +220,20 @@ async def main(argv: list[str] | None = None) -> int:
     old_pw = dp.device_password(key, fresh2)[len(dp.PASSWORD_PREFIX):]
     ok, d = await can_connect(t, fresh2, old_pw, fresh2)
     record(10, "옛 규격 비밀번호(p 없는 32자) 거부", not ok, d)
+
+    # 11. PC 시험 계정(3단계, 업무 문서 4.3) — 비밀번호를 넣어 둔 동안만. 접속 + iotlight/# 구독 허가.
+    if pc_test_enabled():
+        name = settings.mqtt_pc_test_username
+        try:
+            async with t.client(name, settings.mqtt_pc_test_password,
+                                f"s5-pc-{uuidlib.uuid4().hex[:6]}") as pc:
+                sub_ok = _granted(await pc.subscribe(f"{root}/#", qos=1))
+            record(11, f"PC 시험 계정({name}) 접속 + {root}/# 구독", sub_ok,
+                   "접속됨, 구독 허가" if sub_ok else "접속됨, 구독 거부")
+        except aiomqtt.MqttError as exc:
+            record(11, f"PC 시험 계정({name}) 접속 + {root}/# 구독", False, str(exc)[:80])
+    else:
+        print("정보  11. PC 시험 계정 — 만들지 않음(MQTT_PC_TEST_PASSWORD 비어 있음)")
 
     failed = [r for r in results if not r[2]]
     print(f"\n결과: {len(results) - len(failed)}/{len(results)} 통과")
